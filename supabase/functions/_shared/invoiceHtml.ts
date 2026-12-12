@@ -56,7 +56,8 @@ export interface InvoiceTicket {
   total_ht_cents: number;
   total_vat_cents: number;
   total_ttc_cents: number;
-  payments: Array<{ label: string; amount_cents: number }>;
+  /** `method` / `reference` : imputation d'acompte (`deposit`, référence ACP) détaillée (0.6.0). */
+  payments: Array<{ label: string; amount_cents: number; method?: string; reference?: string }>;
   compliance: { training?: boolean; provisional?: boolean };
 }
 
@@ -202,7 +203,26 @@ export function buildInvoiceHtml(ticket: InvoiceTicket, party: InvoiceParty | nu
     )
     .join('');
 
-  const pay = ticket.payments.map((p) => `${esc(p.label)} ${esc(eur(p.amount_cents))}`).join(' · ');
+  // Acomptes imputés (0.6.0) : déduits du total TTC, le reste est réglé ce jour.
+  const deposits = refund ? [] : ticket.payments.filter((p) => p.method === 'deposit');
+  const depositsTotal = deposits.reduce((s, p) => s + p.amount_cents, 0);
+  const depositRows = deposits
+    .map(
+      (p) =>
+        `<tr><td>Acompte versé${p.reference ? ` ${esc(p.reference)}` : ''}</td><td class="n">${esc(eur(-p.amount_cents))}</td></tr>`,
+    )
+    .join('');
+  const balanceRow =
+    deposits.length > 0
+      ? `<tr class="grand"><td>Net réglé ce jour</td><td class="n">${esc(eur(ticket.total_ttc_cents - depositsTotal))}</td></tr>`
+      : '';
+  const pay = ticket.payments
+    .map((p) =>
+      p.method === 'deposit'
+        ? `Acompte${p.reference ? ` ${esc(p.reference)}` : ''} (déjà encaissé) ${esc(eur(p.amount_cents))}`
+        : `${esc(p.label)} ${esc(eur(p.amount_cents))}`,
+    )
+    .join(' · ');
 
   return `<!doctype html>
 <html lang="fr"><head><meta charset="utf-8">
@@ -238,11 +258,98 @@ export function buildInvoiceHtml(ticket: InvoiceTicket, party: InvoiceParty | nu
     <tr><td>Total HT</td><td class="n">${esc(eur(ticket.total_ht_cents))}</td></tr>
     <tr><td>TVA</td><td class="n">${esc(eur(ticket.total_vat_cents))}</td></tr>
     <tr class="grand"><td>Total TTC</td><td class="n">${esc(eur(ticket.total_ttc_cents))}</td></tr>
+    ${depositRows}${balanceRow}
   </table>
   <table style="width:55%">
     <thead><tr><th>Taux</th><th class="n">Base HT</th><th class="n">TVA</th><th class="n">TTC</th></tr></thead>
     <tbody>${vat}</tbody>
   </table>
   <p class="foot">${refund ? '' : `Facture acquittée à la caisse : ${pay}.<br>`}Document établi à partir du ticket ${esc(number)} (caisse ${esc(ticket.register_code)}, vendeur ${esc(ticket.cashier_name)}).${ticket.compliance.training ? '<br><strong>MODE FORMATION — sans valeur.</strong>' : ''}${ticket.compliance.provisional ? '<br>Ticket provisoire (hors ligne).' : ''}</p>
+</body></html>`;
+}
+
+/** Acompte (0.6.0) : sous-ensemble de `pos_deposits` nécessaire au reçu A4. */
+export interface DepositReceiptInput {
+  deposit_code: string;
+  kind: 'deposit' | 'refund';
+  /** Code de l'acompte d'origine (remboursement). */
+  refund_of_code?: string;
+  created_at: string;
+  amount_cents: number;
+  method_label: string;
+  reference?: string | null;
+  quote_number?: string | null;
+  /** Total TTC du devis, si connu. */
+  quote_total_ttc_cents?: number | null;
+  register_code: string;
+  cashier_name?: string;
+  header: InvoiceTicket['header'];
+  training?: boolean;
+}
+
+/**
+ * Facture d'acompte / reçu de remboursement A4 (HTML autonome). Livraison de biens : l'acompte
+ * n'est pas soumis à la TVA (exigible à la livraison, art. 269-2-a CGI) ; la facture du solde
+ * porte la totalité de la TVA et déduit l'acompte.
+ */
+export function buildDepositReceiptHtml(
+  d: DepositReceiptInput,
+  party: InvoiceParty | null,
+): string {
+  const refund = d.kind === 'refund';
+  const title = refund ? "Remboursement d'acompte" : "Facture d'acompte";
+  const h = d.header;
+  const sellerLines = [
+    ...h.address_lines,
+    h.phone ? `Tél. ${h.phone}` : '',
+    h.siret ? `SIRET ${h.siret}` : '',
+    h.vat_number ? `TVA ${h.vat_number}` : '',
+  ].filter(Boolean);
+  const buyer = party
+    ? [
+        `<strong>${esc(party.name)}</strong>`,
+        ...party.address_lines.map(esc),
+        party.siret ? `SIRET ${esc(party.siret)}` : '',
+        party.vat_number ? `TVA ${esc(party.vat_number)}` : '',
+        party.email ? esc(party.email) : '',
+      ]
+        .filter(Boolean)
+        .join('<br>')
+    : '<strong>Client</strong>';
+  const object = refund
+    ? `Remboursement de l'acompte ${esc(d.refund_of_code ?? '')}${d.quote_number ? ` (devis ${esc(d.quote_number)})` : ''}`
+    : `Acompte${d.quote_number ? ` sur devis ${esc(d.quote_number)}` : ''}${d.quote_total_ttc_cents ? ` — montant du devis ${esc(eur(d.quote_total_ttc_cents))} TTC` : ''}`;
+
+  return `<!doctype html>
+<html lang="fr"><head><meta charset="utf-8">
+<title>${esc(title)} ${esc(d.deposit_code)}</title>
+<style>
+  @page { size: A4; margin: 15mm; }
+  * { box-sizing: border-box; }
+  body { font: 11pt/1.4 Arial, Helvetica, sans-serif; color: #111; margin: 0; }
+  .top { display: flex; justify-content: space-between; gap: 24px; }
+  .box { border: 1px solid #999; padding: 10px 12px; min-width: 240px; }
+  h1 { font-size: 22pt; margin: 0 0 4px; }
+  table { width: 100%; border-collapse: collapse; margin-top: 18px; }
+  th { text-align: left; background: #eee; }
+  th, td { padding: 6px 8px; border-bottom: 1px solid #ccc; vertical-align: top; }
+  .n { text-align: right; white-space: nowrap; }
+  .grand td { font-weight: bold; font-size: 13pt; border-top: 2px solid #111; }
+  .foot { margin-top: 28px; color: #444; font-size: 9pt; }
+</style></head><body>
+  <div class="top">
+    <div><strong style="font-size:14pt">${esc(h.company_name)}</strong><br>${sellerLines.map(esc).join('<br>')}</div>
+    <div class="box">${buyer}</div>
+  </div>
+  <h1>${esc(title)} n° ${esc(d.deposit_code)}</h1>
+  <div>Date : ${esc(dateText(d.created_at))}</div>
+  <table>
+    <thead><tr><th>Objet</th><th class="n">Montant</th></tr></thead>
+    <tbody>
+      <tr><td>${object}</td><td class="n">${esc(eur(refund ? -d.amount_cents : d.amount_cents))}</td></tr>
+      <tr class="grand"><td>${refund ? 'Remboursé' : 'Acompte encaissé'} (${esc(d.method_label)}${d.reference ? ` réf. ${esc(d.reference)}` : ''})</td><td class="n">${esc(eur(refund ? -d.amount_cents : d.amount_cents))}</td></tr>
+    </tbody>
+  </table>
+  <p class="foot">${refund ? '' : 'Acompte sur livraison de biens non soumis à la TVA : la TVA est exigible à la livraison (art. 269-2-a CGI) et figurera en totalité sur la facture du solde, qui déduira cet acompte.<br>'}Opération hors chiffre d'affaires enregistrée en caisse ${esc(d.register_code)}${d.cashier_name ? `, vendeur ${esc(d.cashier_name)}` : ''} (registre des acomptes, journal des événements).${d.training ? '<br><strong>MODE FORMATION — sans valeur.</strong>' : ''}</p>
 </body></html>`;
 }

@@ -3,6 +3,7 @@ import { cashMovementTotals, isCashMovementKind } from '@pos/core';
 import type { ReportFigures, VatBreakdownEntry } from '@pos/core';
 import type { PosCashMovement, PosClosing, PosSession, TransactionFull } from '@/types/pos';
 import { MOCK_REGISTER, MOCK_SETTINGS, MOCK_USER } from './mockData';
+import { mockDepositsCashNet, mockSessionDepositFigures } from './mockDeposits';
 import { isMockOffline } from './mockNetwork';
 import { mockSave, mockState } from './mockStore';
 
@@ -209,7 +210,10 @@ async function rpc(name: string, params: Record<string, unknown> = {}): Promise<
       const txns = st.transactions.filter((t) => t.transaction.session_id === session.id);
       const breakdown = paymentsBreakdown(txns);
       const expected =
-        session.opening_float_cents + (breakdown['cash'] ?? 0) + mockMovementsNet(session.id);
+        session.opening_float_cents +
+        (breakdown['cash'] ?? 0) +
+        mockMovementsNet(session.id) +
+        mockDepositsCashNet(session.id);
       const counted = Number(params['p_counted_cash_cents'] ?? 0);
       const closed: PosSession = {
         ...session,
@@ -278,7 +282,8 @@ async function rpc(name: string, params: Record<string, unknown> = {}): Promise<
               session.opening_float_cents +
               cashIn -
               (f.change_cents ?? 0) +
-              mockMovementsNet(session.id),
+              mockMovementsNet(session.id) +
+              mockDepositsCashNet(session.id),
             movements: st.cashMovements
               .filter((m) => m.session_id === session.id)
               .map(({ kind, amount_cents, reason, reference, created_at }) => ({
@@ -289,6 +294,7 @@ async function rpc(name: string, params: Record<string, unknown> = {}): Promise<
                 created_at,
               })),
           },
+          deposits: mockSessionDepositFigures(session.id),
           grand_total_perpetual_cents: lastDailyGrandTotal() + f.total_ttc_cents,
         },
       });
@@ -378,6 +384,8 @@ function from(table: string) {
       rows = [...mockState().archives]
         .sort((a, b) => b.period_start.localeCompare(a.period_start))
         .map((a) => ({ ...a }) as unknown as Record<string, unknown>);
+    else if (table === 'pos_deposits')
+      rows = mockState().deposits.map((d) => ({ ...d }) as unknown as Record<string, unknown>);
     else if (table === 'pos_cash_movements')
       rows = mockState().cashMovements.map((m) => ({ ...m }) as unknown as Record<string, unknown>);
     else return fail(`table mock inconnue : ${table}`);

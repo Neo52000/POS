@@ -92,6 +92,10 @@ export const CHECKOUT_ERROR_CODES = [
   'REFUND_EXCEEDS_SOLD',
   'REFUND_TARGET_NOT_FOUND',
   'QUOTE_NOT_FOUND',
+  /** Acompte (0.6.0) : code ACP inconnu, autre client, solde insuffisant. */
+  'DEPOSIT_NOT_FOUND',
+  'DEPOSIT_CUSTOMER_MISMATCH',
+  'DEPOSIT_INSUFFICIENT',
   'REGISTER_NOT_FOUND',
   'BUSINESS_AT_OUT_OF_RANGE',
   'CHAIN_INCONSISTENT',
@@ -256,7 +260,7 @@ function validatePayment(c: Collector, payment: unknown, path: string): void {
   }
   const method = payment['method'];
   if (!isPaymentMethod(method)) {
-    c.fail(`${path}.method`, `must be one of cb, cash, cheque, gift_ucia, transfer`);
+    c.fail(`${path}.method`, `must be one of cb, cash, cheque, gift_ucia, transfer, deposit`);
     return;
   }
   c.integer(payment, 'amount_cents', path, true);

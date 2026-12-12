@@ -51,7 +51,8 @@ const SettlementLineSchema = z.object({
 });
 
 const PaymentSchema = z.object({
-  method: z.enum(['cb', 'cash', 'cheque', 'gift_ucia', 'transfer']),
+  // deposit (0.6.0) : imputation d'un acompte, reference = code ACP, contrôlée par pos_finalize_sale.
+  method: z.enum(['cb', 'cash', 'cheque', 'gift_ucia', 'transfer', 'deposit']),
   amount_cents: cents,
   reference: z.string().max(120).nullable().optional(),
   tpe_response: z.unknown().optional(),
@@ -110,13 +111,16 @@ export const CheckoutSchema = z
       ctx.addIssue({ code: 'custom', message: 'refund_of_transaction_id et refund_reason requis pour un remboursement' });
     }
     for (const p of v.payments) {
-      if (['cheque', 'gift_ucia', 'transfer'].includes(p.method) && !(p.reference ?? '').trim()) {
+      if (['cheque', 'gift_ucia', 'transfer', 'deposit'].includes(p.method) && !(p.reference ?? '').trim()) {
         ctx.addIssue({ code: 'custom', message: `référence obligatoire pour ${p.method}` });
       }
       if (p.method === 'cb' && p.manual_fallback) {
         const r = (p.tpe_response as { reason?: string } | undefined)?.reason;
         if (!r) ctx.addIssue({ code: 'custom', message: 'tpe_response.reason requis pour un fallback manuel CB' });
       }
+    }
+    if (v.payments.some((p) => p.method === 'deposit') && (v.kind !== 'sale' || !v.customer_account_id)) {
+      ctx.addIssue({ code: 'custom', message: 'acompte : vente avec client uniquement' });
     }
     if (v.change_cents > 0 && !v.payments.some((p) => p.method === 'cash')) {
       ctx.addIssue({ code: 'custom', message: 'rendu monnaie sans paiement espèces' });

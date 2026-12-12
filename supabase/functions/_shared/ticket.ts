@@ -49,6 +49,7 @@ export const PAYMENT_METHOD_LABELS: Record<string, string> = {
   cheque: 'Chèque',
   gift_ucia: 'Bon cadeau UCIA',
   transfer: 'Virement',
+  deposit: 'Acompte',
 };
 
 // deno-lint-ignore no-explicit-any
@@ -138,7 +139,7 @@ export function buildTicketPayload(full: Json, opts: { duplicate?: boolean } = {
       signature_status: String(t.signature_status ?? 'pending_signature'),
       ...(t.fiskaly_signature ? { fiskaly_signature_short: String(t.fiskaly_signature).slice(0, 16) } : {}),
       software: 'Ma Papeterie POS',
-      version: String(software.version ?? '0.5.0'),
+      version: String(software.version ?? '0.6.0'),
       ...(t.offline_queued ? { provisional: true } : {}),
     },
     invoice_requested: t.invoice_requested === true,

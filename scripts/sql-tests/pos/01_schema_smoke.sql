@@ -178,8 +178,8 @@ BEGIN
   ON CONFLICT (code) DO NOTHING;
   SELECT id INTO v_reg FROM public.pos_registers WHERE code = 'TEST-01';
   SELECT count(*) INTO v_n FROM public.pos_counters WHERE register_id = v_reg;
-  IF v_n <> 4 THEN
-    RAISE EXCEPTION 'TEST-01 devrait avoir 4 compteurs, trouvé %', v_n;
+  IF v_n <> 5 THEN
+    RAISE EXCEPTION 'TEST-01 devrait avoir 5 compteurs (ticket, session, closing, event, deposit), trouvé %', v_n;
   END IF;
   SELECT count(*) INTO v_n
   FROM public.pos_registers r

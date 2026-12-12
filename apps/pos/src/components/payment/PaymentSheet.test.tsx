@@ -6,7 +6,11 @@ import { computeCart } from '@pos/core';
 
 vi.mock('@/lib/events', () => ({ logEvent: vi.fn(async () => undefined) }));
 vi.mock('@/lib/edge', () => ({
-  edge: { checkout: vi.fn(), resolvePrices: vi.fn(async () => []) },
+  edge: {
+    checkout: vi.fn(),
+    resolvePrices: vi.fn(async () => []),
+    depositList: vi.fn(async () => []),
+  },
   ApiError: class ApiError extends Error {
     constructor(public code: string) {
       super(code);
@@ -45,6 +49,7 @@ import { PaymentSheet } from './PaymentSheet';
 import { edge } from '@/lib/edge';
 import { useCartStore } from '@/stores/cartStore';
 import { useCheckoutDraftStore } from '@/stores/checkoutDraftStore';
+import { useCustomerStore } from '@/stores/customerStore';
 import type { CheckoutDraft } from '@/stores/checkoutDraftStore';
 import { useSessionStore } from '@/stores/sessionStore';
 
@@ -95,6 +100,8 @@ describe('PaymentSheet', () => {
   beforeEach(() => {
     localStorage.clear();
     useCheckoutDraftStore.setState({ draft: null });
+    useCustomerStore.setState({ account: null });
+    useCartStore.setState({ quote_id: null });
     vi.mocked(edge.checkout).mockReset();
     useSessionStore.setState({
       register: {
@@ -276,5 +283,63 @@ describe('PaymentSheet', () => {
     expect(screen.getByTestId('remaining')).toHaveTextContent('0,00');
     expect(within(screen.getByTestId('payment-list')).getByText('Espèces')).toBeInTheDocument();
     expect(useCheckoutDraftStore.getState().draft).toBeNull();
+  });
+  it('impute d’office l’acompte du devis importé et le soumet en moyen « deposit »', async () => {
+    const ACCOUNT_ID = '77777777-7777-4777-8777-777777777777';
+    const QUOTE_ID = '88888888-8888-4888-8888-888888888888';
+    useCustomerStore.setState({
+      account: {
+        id: ACCOUNT_ID,
+        display_name: 'Client Test',
+        company_name: null,
+        siret: null,
+        vat_number: null,
+        kind: null,
+        customer_type: null,
+        payment_terms_days: null,
+        pricing_rules_count: 0,
+        open_quotes_count: 1,
+        revenue_ttc_12m: null,
+        email: null,
+        phone: null,
+      },
+    });
+    useCartStore.setState({ quote_id: QUOTE_ID });
+    vi.mocked(edge.depositList).mockResolvedValue([
+      {
+        id: 'd1',
+        deposit_code: 'ACP-TEST-01-000001',
+        created_at: '2026-12-12T09:00:00.000Z',
+        customer_account_id: ACCOUNT_ID,
+        quote_id: QUOTE_ID,
+        quote_number: 'DEV-2026-0070',
+        method: 'cb',
+        amount_cents: 400,
+        applied_cents: 0,
+        refunded_cents: 0,
+        available_cents: 400,
+      },
+    ]);
+    vi.mocked(edge.checkout).mockImplementation(() => new Promise(() => undefined));
+    renderSheet();
+
+    await waitFor(() => expect(screen.getByTestId('remaining')).toHaveTextContent('6,00'));
+    const list = screen.getByTestId('payment-list');
+    expect(within(list).getByText('Acompte')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('pay-cash'));
+    fireEvent.click(screen.getByTestId('cash-shortcut-1000'));
+    fireEvent.click(screen.getByTestId('cash-confirm'));
+    fireEvent.click(screen.getByTestId('validate-payment'));
+    await waitFor(() => expect(edge.checkout).toHaveBeenCalled());
+    expect(vi.mocked(edge.checkout).mock.calls[0]?.[0]).toMatchObject({
+      payments: expect.arrayContaining([
+        expect.objectContaining({
+          method: 'deposit',
+          amount_cents: 400,
+          reference: 'ACP-TEST-01-000001',
+        }),
+      ]),
+    });
   });
 });

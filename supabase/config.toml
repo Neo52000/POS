@@ -17,6 +17,8 @@ verify_jwt = false
 verify_jwt = false
 [functions.pos-customer-quotes]
 verify_jwt = false
+[functions.pos-deposit]
+verify_jwt = false
 [functions.pos-resolve-prices]
 verify_jwt = false
 [functions.pos-stock-sync]

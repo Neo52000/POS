@@ -1,4 +1,4 @@
-import type { CheckoutPayload, CheckoutResult } from '@pos/core';
+import type { CheckoutPayload, CheckoutResult, DepositBalance } from '@pos/core';
 import { env } from '@/lib/env';
 import { getAccessToken } from '@/lib/supabase';
 import { ApiError, ERROR_MESSAGES, isNetworkError } from '@/lib/apiError';
@@ -18,6 +18,9 @@ import type {
   PassageContact,
   PosCustomer,
   PosPayment,
+  RecordDepositInput,
+  RecordDepositResult,
+  RefundDepositInput,
   PosTransaction,
   PosTransactionLine,
   ResolvedPrice,
@@ -102,6 +105,15 @@ export interface EdgeClient {
    * compté (partagé) + stock boutique + prix d'achat ; `asOf` = date du document (AAAA-MM-JJ).
    */
   inventoryValuation(asOf: string): Promise<ValuationRaw>;
+  /** Acomptes d'un client avec leur solde (`pos-deposit`, `list`, 0.6.0). */
+  depositList(
+    accountId: string,
+    opts?: { quoteId?: string | null; openOnly?: boolean },
+  ): Promise<DepositBalance[]>;
+  /** Encaisse un acompte hors CA (`pos-deposit`, `record`, idempotent). */
+  depositRecord(input: RecordDepositInput): Promise<RecordDepositResult>;
+  /** Rembourse tout ou partie du solde non imputé d'un acompte (`pos-deposit`, `refund`). */
+  depositRefund(input: RefundDepositInput): Promise<RecordDepositResult>;
   /** Jours de ventes de l'ancienne caisse Shopify POS (`pos-shopify-history`), hors fiscal. */
   shopifyPosDays(): Promise<ShopifyPosDay[]>;
   /** Commandes Shopify POS d'une date métier (`pos-shopify-history`, `{date}`), hors fiscal. */
@@ -157,6 +169,17 @@ export async function callEdge<T>(
     );
   }
   return json as T;
+}
+
+/** bigint Postgres → number (les montants arrivent parfois en chaîne). */
+export function normalizeDepositBalance(d: DepositBalance): DepositBalance {
+  return {
+    ...d,
+    amount_cents: Number(d.amount_cents),
+    applied_cents: Number(d.applied_cents),
+    refunded_cents: Number(d.refunded_cents),
+    available_cents: Number(d.available_cents),
+  };
 }
 
 function createRealEdge(): EdgeClient {
@@ -236,6 +259,19 @@ function createRealEdge(): EdgeClient {
       });
       return r.prices ?? [];
     },
+    depositList: async (customer_account_id, opts) => {
+      const r = await callEdge<{ deposits: DepositBalance[] }>('pos-deposit', {
+        action: 'list',
+        customer_account_id,
+        quote_id: opts?.quoteId ?? null,
+        open_only: opts?.openOnly ?? true,
+      });
+      return (r.deposits ?? []).map(normalizeDepositBalance);
+    },
+    depositRecord: (input) =>
+      callEdge<RecordDepositResult>('pos-deposit', { action: 'record', ...input }),
+    depositRefund: (input) =>
+      callEdge<RecordDepositResult>('pos-deposit', { action: 'refund', ...input }),
     exportArchive: (input) => callEdge<ExportArchiveResult>('pos-export-archive', input, 120_000),
     stockAdjust: (input) => callEdge<StockAdjustResult>('pos-stock-adjust', input),
     closePeriod: (input) => callEdge<ClosePeriodResult>('pos-closing', input, 60_000),

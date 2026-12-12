@@ -245,6 +245,8 @@ export interface CustomerQuote {
   valid_until: string | null;
   total_ttc: number | null;
   items: CustomerQuoteItem[];
+  /** Solde d'acomptes disponible sur ce devis (0.6.0, centimes ; absent : serveur antérieur). */
+  deposits_available_cents?: number;
 }
 
 /**
@@ -519,4 +521,62 @@ export interface PosCashMovement {
 export interface RecordCashMovementResult {
   movement: PosCashMovement;
   idempotent_replay: boolean;
+}
+
+/** Acompte (`pos_deposits`, 0.6.0) : hors chiffre d'affaires, immuable, tracé au JET. */
+export interface PosDeposit {
+  id: string;
+  register_id: string;
+  session_id: string;
+  deposit_number: number;
+  /** `ACP-<caisse>-<nnnnnn>` : référence du moyen de paiement `deposit` à l'imputation. */
+  deposit_code: string;
+  kind: 'deposit' | 'refund';
+  refund_of_deposit_id: string | null;
+  customer_account_id: string;
+  customer_snapshot: CustomerSnapshot | null;
+  quote_id: string | null;
+  quote_number: string | null;
+  amount_cents: number;
+  method: 'cb' | 'cash' | 'cheque' | 'transfer';
+  reference: string | null;
+  manual_fallback: boolean;
+  reason: string | null;
+  client_deposit_id: string;
+  created_by: string | null;
+  created_at: string;
+}
+
+/** `pos-deposit` record / refund. */
+export interface RecordDepositResult {
+  deposit: PosDeposit;
+  /** Solde disponible de l'acompte (d'origine pour un remboursement) après l'opération. */
+  available_cents: number;
+  idempotent_replay: boolean;
+}
+
+export interface RecordDepositInput {
+  client_deposit_id: string;
+  session_id: string;
+  customer_account_id: string;
+  passage_contact_name?: string;
+  quote_id?: string | null;
+  quote_number?: string | null;
+  amount_cents: number;
+  method: 'cb' | 'cash' | 'cheque' | 'transfer';
+  reference?: string | null;
+  tpe_response?: unknown;
+  manual_fallback?: boolean;
+}
+
+export interface RefundDepositInput {
+  client_deposit_id: string;
+  session_id: string;
+  deposit_id: string;
+  amount_cents: number;
+  reason: string;
+  method: 'cb' | 'cash' | 'cheque' | 'transfer';
+  reference?: string | null;
+  tpe_response?: unknown;
+  manual_fallback?: boolean;
 }
