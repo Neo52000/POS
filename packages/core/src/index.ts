@@ -12,3 +12,4 @@ export * from './offlineChain.js';
 export * from './closing.js';
 export * from './cashMovement.js';
 export * from './invoice.js';
+export * from './deposit.js';

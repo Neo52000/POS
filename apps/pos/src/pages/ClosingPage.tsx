@@ -29,6 +29,7 @@ import { DayKpiStrip } from '@/components/kpi/DayKpiStrip';
 import { CashMovementDialog } from '@/components/session/CashMovementDialog';
 import { ReportPreview } from '@/components/ticket/ReportPreview';
 import { useSessionCashMovements } from '@/hooks/useCashMovements';
+import { useSessionDeposits } from '@/hooks/useDeposits';
 import { usePrinter } from '@/hooks/usePrinter';
 import { updateCachedSession, useSession } from '@/hooks/useSession';
 import { useOfflineQueue } from '@/hooks/useOfflineQueue';
@@ -171,17 +172,27 @@ function ClosingResult({
   const closed = result.session;
   const closing = result.closing;
   const movements = useSessionCashMovements(closed.id);
+  const deposits = useSessionDeposits(closed.id);
   // Z1 imprimé une fois les mouvements d'espèces lus (section « Mouvements d'espèces »).
   const report = useMemo(
     () =>
-      closing && !movements.isLoading
+      closing && !movements.isLoading && !deposits.isLoading
         ? closingReport(closing, {
             registerCode: register?.code ?? '',
             session: closed,
             movements: movements.data ?? [],
+            deposits: deposits.data ?? [],
           })
         : null,
-    [closing, closed, register, movements.isLoading, movements.data],
+    [
+      closing,
+      closed,
+      register,
+      movements.isLoading,
+      movements.data,
+      deposits.isLoading,
+      deposits.data,
+    ],
   );
   const printed = useRef(false);
   useEffect(() => {

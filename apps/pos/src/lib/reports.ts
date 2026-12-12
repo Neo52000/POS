@@ -3,6 +3,7 @@ import {
   buildCashMovementVoucher,
   buildReport,
   normalizePaymentFigures,
+  sessionDepositFigures,
   summarizeTickets,
 } from '@pos/core';
 import type { ReportFigures, ReportPayload, TicketPayload } from '@pos/core';
@@ -10,7 +11,13 @@ import { env } from '@/lib/env';
 import { headerFrom } from '@/lib/ticket';
 import { cachedTicketSettings } from '@/lib/ticketSettings';
 import { useSessionStore } from '@/stores/sessionStore';
-import type { PosCashMovement, PosClosing, PosSession, XReportResult } from '@/types/pos';
+import type {
+  PosCashMovement,
+  PosClosing,
+  PosDeposit,
+  PosSession,
+  XReportResult,
+} from '@/types/pos';
 
 /** Version imprimée : celle de `pos_settings.software` (serveur), sinon celle de la PWA. */
 function appVersion(): string {
@@ -79,9 +86,19 @@ export function closingReport(
     duplicate?: boolean;
     /** Mouvements d'espèces de la session (0.5.0), déjà inclus dans `expected_cash_cents`. */
     movements?: readonly PosCashMovement[];
+    /** Acomptes de la session (0.6.0, hors CA) : Z1 uniquement. */
+    deposits?: readonly PosDeposit[];
   },
 ): ReportPayload {
   const session = opts.session && opts.session.id === closing.session_id ? opts.session : null;
+  const payments = normalizePaymentFigures(closing.payments_breakdown);
+  const appliedCents = payments
+    .filter((p) => p.method === 'deposit')
+    .reduce((sum, p) => sum + p.amount_cents, 0);
+  const deposits =
+    closing.period_type === 'daily' && ((opts.deposits?.length ?? 0) > 0 || appliedCents !== 0)
+      ? sessionDepositFigures(opts.deposits ?? [], appliedCents)
+      : null;
   const figures: ReportFigures = {
     txn_count: Number(closing.txn_count),
     first_ticket_number: closing.first_ticket_number,
@@ -91,7 +108,7 @@ export function closingReport(
     total_ttc_cents: Number(closing.total_ttc_cents),
     refunds_ttc_cents: Number(closing.refunds_ttc_cents),
     vat_breakdown: closing.vat_breakdown ?? [],
-    payments: normalizePaymentFigures(closing.payments_breakdown),
+    payments,
     grand_total_perpetual_cents: Number(closing.grand_total_perpetual_cents),
     // Z1 0.4.0 : trous hors ligne non résolus (absent des clôtures antérieures).
     ...(closing.offline_gaps
@@ -115,6 +132,7 @@ export function closingReport(
           },
         }
       : {}),
+    ...(deposits ? { deposits } : {}),
   };
   return buildReport(figures, {
     kind: CLOSING_REPORT_KIND[closing.period_type],

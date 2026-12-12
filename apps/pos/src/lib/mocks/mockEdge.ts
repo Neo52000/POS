@@ -34,6 +34,13 @@ import {
   mockResolvePrice,
 } from './mockData';
 import { mockProducts } from './mockCatalog';
+import {
+  mockCheckDeposits,
+  mockDepositList,
+  mockDepositRecord,
+  mockDepositRefund,
+  mockRecordApplications,
+} from './mockDeposits';
 import { assertMockOnline } from './mockNetwork';
 import { mockSave, mockState } from './mockStore';
 
@@ -284,6 +291,7 @@ export function createMockEdge(): EdgeClient {
       }
       const pv = validatePayments(totals.total_ttc_cents, payload.payments, payload.change_cents);
       if (!pv.ok) throw new ApiError('PAYMENTS_MISMATCH', pv.message, null, 422);
+      const depositApps = mockCheckDeposits(payload, totals.total_ttc_cents);
 
       let refundOf: TransactionFull | null = null;
       if (payload.kind === 'refund') {
@@ -408,6 +416,7 @@ export function createMockEdge(): EdgeClient {
         quote_number: quote?.quote_number ?? null,
       };
       st.transactions.push(full);
+      mockRecordApplications(id, depositApps);
       mockSave();
       if (payload.kind === 'sale') mockSettleDocuments(payload);
       return {
@@ -664,7 +673,25 @@ export function createMockEdge(): EdgeClient {
     },
     async customerQuotes(accountId) {
       assertMockOnline();
-      return MOCK_QUOTES[accountId] ?? [];
+      return (MOCK_QUOTES[accountId] ?? []).map((q) => ({
+        ...q,
+        deposits_available_cents: mockDepositList(accountId, q.id).reduce(
+          (s, d) => s + d.available_cents,
+          0,
+        ),
+      }));
+    },
+    async depositList(accountId, opts) {
+      assertMockOnline();
+      return mockDepositList(accountId, opts?.quoteId ?? null, opts?.openOnly ?? true);
+    },
+    async depositRecord(input) {
+      assertMockOnline();
+      return mockDepositRecord(input);
+    },
+    async depositRefund(input) {
+      assertMockOnline();
+      return mockDepositRefund(input);
     },
     async customerDocuments(accountId, passageContactId) {
       assertMockOnline();

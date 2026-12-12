@@ -12,7 +12,7 @@ import {
   Trash2,
   WifiOff,
 } from 'lucide-react';
-import { PAYMENT_METHOD_LABELS, validatePayments } from '@pos/core';
+import { PAYMENT_METHOD_LABELS, allocateDeposits, validatePayments } from '@pos/core';
 import type { CartTotals, CheckoutPayload, PaymentMethod, TicketPayload } from '@pos/core';
 import { Button } from '@/components/ui/button';
 import {
@@ -28,6 +28,7 @@ import {
 } from '@/components/customer/PassageBillingDialog';
 import { ReceiptPreview } from '@/components/ticket/ReceiptPreview';
 import { useCheckout } from '@/hooks/useCheckout';
+import { DEPOSITS_KEY, useCustomerDeposits } from '@/hooks/useDeposits';
 import type { CheckoutOutcome } from '@/hooks/useCheckout';
 import { useOfflineQueue } from '@/hooks/useOfflineQueue';
 import { usePrinter } from '@/hooks/usePrinter';
@@ -171,6 +172,21 @@ export function PaymentSheet({
   const saveDraft = useCheckoutDraftStore((s) => s.save);
   const discardDraft = useCheckoutDraftStore((s) => s.discard);
 
+  // Acomptes du client (0.6.0) : imputables sur une vente en ligne, hors formation.
+  const depositsQuery = useCustomerDeposits(
+    account?.id ?? null,
+    open && !refund && !training && !offline,
+  );
+  const usedDepositCodes = new Set(
+    payments.filter((p) => p.method === 'deposit').map((p) => p.reference ?? ''),
+  );
+  const openDeposits = (depositsQuery.data ?? []).filter(
+    (d) => d.available_cents > 0 && !usedDepositCodes.has(d.deposit_code),
+  );
+  const hasDepositPayment = payments.some((p) => p.method === 'deposit');
+  /** Imputation automatique faite une fois par ouverture (un retrait manuel est respecté). */
+  const depositsAutoApplied = useRef(false);
+
   const total = totals.total_ttc_cents;
   const paid = payments.reduce((s, p) => s + p.amount_cents, 0);
   const remaining = total - (paid - change);
@@ -196,7 +212,9 @@ export function PaymentSheet({
     !checkout.isPending &&
     (!!session || training) &&
     !!register &&
-    !refundBlockedOffline;
+    !refundBlockedOffline &&
+    // Acompte : solde contrôlé par le serveur, jamais hors ligne ni en formation.
+    !(hasDepositPayment && (offline || training));
 
   // `refund` est souvent un objet littéral recréé à chaque rendu du parent : seul le mode compte.
   const isRefund = refund !== null;
@@ -215,7 +233,45 @@ export function PaymentSheet({
     setResult(null);
     setReceiptDone(false);
     inFlight.current = false;
+    // Brouillon repris : ses paiements font foi (pas de nouvelle imputation automatique).
+    depositsAutoApplied.current = !!draft && draft.payments.length > 0;
   }, [open, isRefund]);
+
+  // Devis importé avec acompte versé : imputé d'office (paiement « Acompte » retirable).
+  useEffect(() => {
+    if (!open || isRefund || result || depositsAutoApplied.current) return;
+    if (!quoteId || !depositsQuery.data) return;
+    depositsAutoApplied.current = true;
+    const allocations = allocateDeposits(
+      depositsQuery.data.filter((d) => d.quote_id === quoteId),
+      total,
+      quoteId,
+    );
+    if (allocations.length === 0) return;
+    setPayments((prev) => [
+      ...allocations.map((a) => ({
+        key: uuidv4(),
+        method: 'deposit' as const,
+        amount_cents: a.amount_cents,
+        reference: a.deposit_code,
+        captured: false,
+      })),
+      ...prev,
+    ]);
+  }, [open, isRefund, result, quoteId, depositsQuery.data, total]);
+
+  const applyDeposits = (): void => {
+    const due = Math.max(0, remaining);
+    const allocations = allocateDeposits(openDeposits, due, quoteId);
+    for (const a of allocations) {
+      addPayment({
+        method: 'deposit',
+        amount_cents: a.amount_cents,
+        reference: a.deposit_code,
+        captured: false,
+      });
+    }
+  };
 
   // Brouillon persistant (vente) : écrit à chaque paiement, effacé quand il n'y en a plus.
   useEffect(() => {
@@ -442,6 +498,10 @@ export function PaymentSheet({
         detachCustomer();
       }
       if (outcome.status === 'recorded') onSuccess?.(outcome.result);
+      if (payments.some((p) => p.method === 'deposit')) {
+        void queryClient.invalidateQueries({ queryKey: [DEPOSITS_KEY] });
+        void queryClient.invalidateQueries({ queryKey: ['customers', 'quotes'] });
+      }
     } catch (e) {
       const message = describeApiError(e);
       setError(message);
@@ -616,6 +676,30 @@ export function PaymentSheet({
                 </p>
               </div>
 
+              {mode === null && !refund && openDeposits.length > 0 && remaining > 0 && (
+                <div
+                  className="flex items-center justify-between gap-3 rounded-2xl border border-success/40 bg-success/10 p-4"
+                  data-testid="deposits-available"
+                >
+                  <div>
+                    <p className="font-medium">
+                      Acompte{openDeposits.length > 1 ? 's' : ''} disponible
+                      {openDeposits.length > 1 ? 's' : ''} :{' '}
+                      {formatEurCents(openDeposits.reduce((s, d) => s + d.available_cents, 0))}
+                    </p>
+                    <p className="text-sm text-muted">
+                      {openDeposits
+                        .map(
+                          (d) => `${d.deposit_code}${d.quote_number ? ` (${d.quote_number})` : ''}`,
+                        )
+                        .join(' · ')}
+                    </p>
+                  </div>
+                  <Button size="touch" onClick={applyDeposits} data-testid="apply-deposits">
+                    Imputer
+                  </Button>
+                </div>
+              )}
               {mode === null && (
                 <div
                   className="grid grid-cols-2 gap-3 lg:grid-cols-3"
@@ -782,6 +866,13 @@ export function PaymentSheet({
                   {validation.code === 'PAYMENTS_MISMATCH'
                     ? 'Le total des paiements ne couvre pas le montant.'
                     : validation.message}
+                </p>
+              )}
+              {hasDepositPayment && (offline || training) && (
+                <p className="px-4 py-2 text-sm text-warning" data-testid="deposit-offline">
+                  {training
+                    ? 'Mode formation : retirez l’acompte (imputation impossible).'
+                    : 'Hors ligne : l’imputation d’un acompte exige le réseau (retirez-le ou attendez).'}
                 </p>
               )}
               {offline && (

@@ -52,7 +52,18 @@ export interface CartTotals {
   total_ttc_cents: number;
 }
 
-export const PAYMENT_METHODS = ['cb', 'cash', 'cheque', 'gift_ucia', 'transfer'] as const;
+/**
+ * `deposit` (0.6.0) : imputation d'un acompte déjà encaissé (hors CA) — référence = code
+ * `ACP-<caisse>-<n>`, ventes uniquement, contrôlé par `pos_finalize_sale`.
+ */
+export const PAYMENT_METHODS = [
+  'cb',
+  'cash',
+  'cheque',
+  'gift_ucia',
+  'transfer',
+  'deposit',
+] as const;
 export type PaymentMethod = (typeof PAYMENT_METHODS)[number];
 
 export const PAYMENT_METHOD_LABELS: Readonly<Record<PaymentMethod, string>> = {
@@ -61,11 +72,12 @@ export const PAYMENT_METHOD_LABELS: Readonly<Record<PaymentMethod, string>> = {
   cheque: 'Chèque',
   gift_ucia: 'Bon cadeau UCIA',
   transfer: 'Virement',
+  deposit: 'Acompte',
 };
 
 /** Méthodes dont la `reference` est obligatoire (SPEC §4). */
 export const PAYMENT_METHODS_REQUIRING_REFERENCE: ReadonlySet<PaymentMethod> =
-  new Set<PaymentMethod>(['cheque', 'gift_ucia', 'transfer']);
+  new Set<PaymentMethod>(['cheque', 'gift_ucia', 'transfer', 'deposit']);
 
 export interface PaymentInput {
   method: PaymentMethod;

@@ -12,6 +12,9 @@ export type ErrorCode =
   | 'REFUND_EXCEEDS_SOLD'
   | 'REFUND_TARGET_NOT_FOUND'
   | 'QUOTE_NOT_FOUND'
+  | 'DEPOSIT_NOT_FOUND'
+  | 'DEPOSIT_CUSTOMER_MISMATCH'
+  | 'DEPOSIT_INSUFFICIENT'
   | 'NOT_FOUND'
   | 'REGISTER_NOT_FOUND'
   | 'BUSINESS_AT_OUT_OF_RANGE'
@@ -37,6 +40,10 @@ const STATUS_BY_CODE: Record<ErrorCode, number> = {
   REFUND_EXCEEDS_SOLD: 422,
   REFUND_TARGET_NOT_FOUND: 404,
   QUOTE_NOT_FOUND: 404,
+  // Acomptes (0.6.0) : code ACP inconnu, acompte d'un autre client, solde insuffisant.
+  DEPOSIT_NOT_FOUND: 404,
+  DEPOSIT_CUSTOMER_MISMATCH: 422,
+  DEPOSIT_INSUFFICIENT: 422,
   NOT_FOUND: 404,
   REGISTER_NOT_FOUND: 404,
   // Horodatage métier hors des bornes pos_settings.clock_tolerance (lot 4).

@@ -15,6 +15,11 @@ function hasCapturedCb(payload: CheckoutPayload): boolean {
   return payload.payments.some((p) => p.method === 'cb' && p.manual_fallback !== true);
 }
 
+/** Imputation d'acompte (0.6.0) : le solde est contrôlé par le serveur, jamais hors ligne. */
+function hasDeposit(payload: CheckoutPayload): boolean {
+  return payload.payments.some((p) => p.method === 'deposit');
+}
+
 export interface CheckoutRequest {
   payload: CheckoutPayload;
   /** Contexte du ticket provisoire (utilisé seulement si la vente part en file hors ligne). */
@@ -43,6 +48,8 @@ export type CheckoutOutcome =
  *   serveur l'accepte dans la fenêtre hors ligne (72 h) et le rattache à la session ouverte.
  * - Toute opération dont la CB est déjà captée et qui part en file porte `deferred_capture: true`.
  * Les limites hors ligne sont ignorées si une CB a déjà été débitée (la vente doit être tracée).
+ * - Imputation d'acompte (0.6.0) : en ligne uniquement (solde vérifié par le serveur), sauf CB
+ *   déjà captée dans la même vente (la vente doit alors être tracée et part en file).
  */
 export async function submitCheckout({
   payload,
@@ -56,6 +63,9 @@ export async function submitCheckout({
   if (isOffline()) {
     if (payload.kind === 'refund') {
       throw new ApiError('OFFLINE_FORBIDDEN', 'Remboursement impossible hors ligne');
+    }
+    if (hasDeposit(payload) && !captured) {
+      throw new ApiError('OFFLINE_FORBIDDEN', 'Imputation d’acompte impossible hors ligne');
     }
     const q = await queueOfflineSale(deferred, context, { force: captured });
     return {
@@ -76,6 +86,8 @@ export async function submitCheckout({
       await enqueueSale(deferred, { error: describeApiError(e) });
       throw new ApiError('QUEUED_AFTER_CB', undefined, { client_txn_id: payload.client_txn_id });
     }
+    // Acompte sans CB captée : rien n'est débité, la vente est reprise une fois le réseau revenu.
+    if (hasDeposit(payload) && !captured) throw e;
     const q = await queueOfflineSale(deferred, context, {
       force: captured,
       error: describeApiError(e),

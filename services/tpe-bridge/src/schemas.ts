@@ -77,7 +77,7 @@ export const TicketPayloadSchema = z.object({
   payments: z
     .array(
       z.object({
-        method: z.enum(['cb', 'cash', 'cheque', 'gift_ucia', 'transfer']),
+        method: z.enum(['cb', 'cash', 'cheque', 'gift_ucia', 'transfer', 'deposit']),
         label: z.string(),
         amount_cents: cents,
         reference: z.string().optional(),

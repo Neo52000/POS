@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -9,6 +9,9 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import { DepositDialog } from '@/components/payment/DepositDialog';
+import type { DepositTarget } from '@/components/payment/DepositDialog';
+import { useCustomerDeposits } from '@/hooks/useDeposits';
 import { useCustomerQuotes } from '@/hooks/useCustomerQuotes';
 import { documentItemUnitTtcCents, importDocumentIntoCart } from '@/lib/documentImport';
 import { formatEurCents } from '@/lib/format';
@@ -38,9 +41,26 @@ export function QuoteImportDialog({ open, onOpenChange }: QuoteImportDialogProps
   const account = useCustomerStore((s) => s.account);
   const setQuotes = useCustomerStore((s) => s.setQuotes);
   const cartCount = useCartStore((s) => s.lines.length);
+  const passageContact = useCustomerStore((s) => s.passageContact);
   const { data, isFetching, isError, error } = useCustomerQuotes(
     open && account ? account.id : null,
   );
+  const deposits = useCustomerDeposits(account?.id ?? null, open);
+  const [depositTarget, setDepositTarget] = useState<DepositTarget | null>(null);
+  const customerName = passageContact?.full_name ?? account?.display_name ?? '';
+
+  const depositOn = (q: CustomerQuote): void => {
+    if (!account) return;
+    setDepositTarget({
+      kind: 'deposit',
+      customerAccountId: account.id,
+      customerName,
+      ...(passageContact ? { passageContactName: passageContact.full_name } : {}),
+      quoteId: q.id,
+      quoteNumber: q.quote_number,
+      quoteTotalTtcCents: q.total_ttc != null ? Math.round(q.total_ttc * 100) : null,
+    });
+  };
   useEffect(() => {
     if (data) setQuotes(data);
   }, [data, setQuotes]);
@@ -86,10 +106,26 @@ export function QuoteImportDialog({ open, onOpenChange }: QuoteImportDialogProps
                         : ''}
                     </p>
                   </div>
-                  <Button size="touch" onClick={() => pick(q)} data-testid="import-quote">
-                    Importer
-                  </Button>
+                  <div className="flex shrink-0 gap-2">
+                    <Button
+                      size="touch"
+                      variant="secondary"
+                      onClick={() => depositOn(q)}
+                      data-testid="quote-deposit"
+                    >
+                      Acompte…
+                    </Button>
+                    <Button size="touch" onClick={() => pick(q)} data-testid="import-quote">
+                      Importer
+                    </Button>
+                  </div>
                 </div>
+                {(q.deposits_available_cents ?? 0) > 0 && (
+                  <p className="mt-1 text-sm text-success" data-testid="quote-deposit-available">
+                    Acompte versé : {formatEurCents(q.deposits_available_cents ?? 0)} — déduit au
+                    règlement du solde
+                  </p>
+                )}
                 <ul className="mt-2 text-xs text-muted">
                   {q.items.slice(0, 4).map((it, i) => (
                     <li key={i}>
@@ -101,7 +137,49 @@ export function QuoteImportDialog({ open, onOpenChange }: QuoteImportDialogProps
               </li>
             ))}
           </ul>
+          {(deposits.data ?? []).length > 0 && (
+            <section className="mt-4" data-testid="customer-deposits">
+              <p className="mb-2 text-sm uppercase tracking-wide text-muted">
+                Acomptes non imputés
+              </p>
+              <ul className="flex flex-col gap-2">
+                {(deposits.data ?? []).map((d) => (
+                  <li
+                    key={d.id}
+                    className="flex items-center justify-between gap-3 rounded-xl border border-border p-3"
+                  >
+                    <div className="text-sm">
+                      <p className="font-medium tabular">{d.deposit_code}</p>
+                      <p className="text-muted">
+                        {d.quote_number ? `Devis ${d.quote_number} · ` : ''}versé{' '}
+                        {formatEurCents(d.amount_cents)} · solde{' '}
+                        <strong>{formatEurCents(d.available_cents)}</strong>
+                      </p>
+                    </div>
+                    <Button
+                      variant="outline"
+                      size="touch"
+                      onClick={() =>
+                        setDepositTarget({
+                          kind: 'refund',
+                          depositId: d.id,
+                          depositCode: d.deposit_code,
+                          customerName,
+                          quoteNumber: d.quote_number,
+                          availableCents: d.available_cents,
+                        })
+                      }
+                      data-testid="deposit-refund"
+                    >
+                      Rembourser…
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
         </div>
+        <DepositDialog target={depositTarget} onOpenChange={(o) => !o && setDepositTarget(null)} />
       </DialogContent>
     </Dialog>
   );

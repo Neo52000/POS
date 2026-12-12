@@ -11,6 +11,8 @@ import type { VatBreakdownEntry } from './cart.js';
 import { formatEurCents } from './money.js';
 import { cashMovementRows, cashMovementTotals } from './cashMovement.js';
 import type { CashMovementFigure } from './cashMovement.js';
+import { depositReportRows, hasDepositActivity } from './deposit.js';
+import type { SessionDepositFigures } from './deposit.js';
 import { SOFTWARE_NAME } from './ticket.js';
 import type { TicketHeader } from './ticket.js';
 
@@ -100,6 +102,11 @@ export interface ReportFigures {
     /** Mouvements d'espèces hors vente (0.5.0), déjà inclus dans `expected_cash_cents`. */
     movements?: CashMovementFigure[];
   };
+  /**
+   * Acomptes de la session (0.6.0), hors chiffre d'affaires : versés / remboursés par moyen,
+   * imputés sur les ventes ; les flux espèces sont déjà inclus dans `cash.expected_cash_cents`.
+   */
+  deposits?: SessionDepositFigures | null;
   /** Grand total perpétuel (Z) ou projeté (X : dernier Z1 + période en cours). */
   grand_total_perpetual_cents?: number | null;
   /**
@@ -176,6 +183,8 @@ function formatRate(rate: string): string {
 }
 
 function paymentLabel(method: string): string {
+  // Acompte imputé : déjà encaissé le jour du versement (section Acomptes), pas de l'argent reçu.
+  if (method === 'deposit') return 'Acomptes imputés';
   return isPaymentMethod(method) ? PAYMENT_METHOD_LABELS[method] : method;
 }
 
@@ -283,6 +292,13 @@ export function buildReport(figures: ReportFigures, ctx: ReportContext): ReportP
       if (t.out_cents)
         rows.push({ label: 'Sorties (banque, retraits)', value: money(-t.out_cents) });
     }
+    const dep = figures.deposits;
+    if (dep && (dep.cash_in_cents || dep.cash_out_cents)) {
+      rows.push({
+        label: 'Acomptes espèces (net)',
+        value: money(dep.cash_in_cents - dep.cash_out_cents),
+      });
+    }
     rows.push({ label: 'Espèces attendues', value: money(c.expected_cash_cents), bold: true });
     if (c.counted_cash_cents != null)
       rows.push({ label: 'Espèces comptées', value: money(c.counted_cash_cents) });
@@ -291,6 +307,13 @@ export function buildReport(figures: ReportFigures, ctx: ReportContext): ReportP
     sections.push({ title: 'Tiroir espèces', rows });
     if (movements.length > 0)
       sections.push({ title: "Mouvements d'espèces", rows: cashMovementRows(movements) });
+  }
+
+  if (hasDepositActivity(figures.deposits)) {
+    sections.push({
+      title: "Acomptes (hors chiffre d'affaires)",
+      rows: depositReportRows(figures.deposits!),
+    });
   }
 
   if (figures.grand_total_perpetual_cents != null) {
