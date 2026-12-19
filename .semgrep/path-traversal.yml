@@ -1,0 +1,116 @@
+# Règles maison PATH TRAVERSAL SHIELD (CWE-22/23/36), audit du 19/12/2026,
+# docs/AUDIT-PATH-TRAVERSAL-2026-12-19.md. Bloquantes en CI (job semgrep de ci.yml).
+# Une entrée de requête (URL, paramètres de route, corps, formulaire, argv) ne doit
+# jamais atteindre un chemin de fichier ou une clé Storage sans contrôle explicite
+# (segment validé, UUID, nom assaini, clé construite côté serveur).
+# Portées depuis ma-papeterie-v3. Fixtures : .semgrep/tests/path-traversal.ts.
+# Dossiers scannés : apps/ services/ packages/ supabase/functions/.
+rules:
+  - id: request-input-to-filesystem-path
+    mode: taint
+    languages: [typescript, javascript]
+    severity: ERROR
+    paths:
+      exclude:
+        - '*.test.ts'
+        - '*.test.tsx'
+        - '**/e2e/**'
+        - '**/tests/**'
+    message: >-
+      Entrée de requête utilisée dans un chemin de fichier local (CWE-22). Passer par
+      un contrôle de segment (resolveInside, assertSafeSegment, UUID).
+    metadata:
+      cwe: 'CWE-22: Improper Limitation of a Pathname to a Restricted Directory'
+      category: security
+    pattern-sources: &sources
+      # `import.meta.url` désigne le module lui-même, pas la requête.
+      - patterns:
+          - pattern: $REQ.url
+          - pattern-not: import.meta.url
+      - pattern: new URL(...).searchParams.get(...)
+      - pattern: $URL.searchParams.get(...)
+      - pattern: $CTX.params
+      - pattern: $CTX.params.$P
+      - pattern: params.$P
+      - pattern: await $REQ.json()
+      - pattern: await $REQ.formData()
+      - pattern: await $REQ.text()
+      - pattern: $FORM.get(...)
+      - pattern: Deno.args
+      - pattern: process.argv
+    pattern-sanitizers: &sanitizers
+      - pattern: resolveInside(...)
+      - pattern: assertSafeSegment(...)
+      - pattern: buildObjectKey(...)
+      - pattern: safeFileName(...)
+      - pattern: assertUnderPrefix(...)
+      - pattern: safeFilenameSchema.parse(...)
+      - pattern: isUuidParam(...)
+      - pattern: randomUUID()
+      - pattern: crypto.randomUUID()
+      # Gardes par effet de bord : `if (!isUuidParam(id)) return …;` assainit `id` pour la suite.
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: isUuidParam($X)
+              - pattern: isSafeSegment($X)
+              - pattern: assertSafeSegment($X)
+              - pattern: $SCHEMA.safeParse($X)
+          - focus-metavariable: $X
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: $FS.readFile($P, ...)
+              - pattern: $FS.readFileSync($P, ...)
+              - pattern: $FS.writeFile($P, ...)
+              - pattern: $FS.writeFileSync($P, ...)
+              - pattern: $FS.createReadStream($P, ...)
+              - pattern: $FS.createWriteStream($P, ...)
+              - pattern: $FS.unlink($P, ...)
+              - pattern: $FS.rm($P, ...)
+              - pattern: $FS.readdir($P, ...)
+              - pattern: $FS.open($P, ...)
+              - pattern: readFile($P, ...)
+              - pattern: writeFile($P, ...)
+              - pattern: readFileSync($P, ...)
+              - pattern: createReadStream($P, ...)
+              - pattern: unlink($P, ...)
+              - pattern: rm($P, ...)
+              - pattern: Deno.readFile($P, ...)
+              - pattern: Deno.readTextFile($P, ...)
+              - pattern: Deno.writeFile($P, ...)
+              - pattern: Deno.remove($P, ...)
+              - pattern: path.join(..., $P, ...)
+              - pattern: path.resolve(..., $P, ...)
+              - pattern: join(..., $P, ...)
+              - pattern: resolve(..., $P, ...)
+          - focus-metavariable: $P
+
+  - id: request-input-to-storage-object-key
+    mode: taint
+    languages: [typescript, javascript]
+    severity: ERROR
+    paths:
+      exclude:
+        - '*.test.ts'
+        - '*.test.tsx'
+        - '**/e2e/**'
+        - '**/tests/**'
+    message: >-
+      Entrée de requête utilisée comme clé d'objet Supabase Storage (CWE-22). Construire la
+      clé côté serveur (UUID, segment validé, nom assaini) ou la lire en base.
+    metadata:
+      cwe: 'CWE-22: Improper Limitation of a Pathname to a Restricted Directory'
+      category: security
+    pattern-sources: *sources
+    pattern-sanitizers: *sanitizers
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: $S.storage.from($B).$M($P, ...)
+              - pattern: $BUCKET.$M($P, ...)
+          - metavariable-regex:
+              metavariable: $M
+              regex: ^(upload|download|remove|move|copy|createSignedUrl|createSignedUploadUrl|getPublicUrl|update|uploadToSignedUrl)$
+          - pattern-inside: $S.storage.from($B).$M(...)
+          - focus-metavariable: $P
