@@ -315,9 +315,12 @@ async function main(): Promise<void> {
     }
     const buffer = stepBuffers(step, config);
     if (args.out) {
+      // nosemgrep: request-input-to-filesystem-path -- `--out` est saisi par l'opérateur sur son poste (outil CLI de recette), pas une entrée réseau.
       const dir = resolve(args.out);
       mkdirSync(dir, { recursive: true });
+      // nosemgrep: request-input-to-filesystem-path -- `--out` est saisi par l'opérateur sur son poste (outil CLI de recette), pas une entrée réseau.
       const file = join(dir, `recette-${step}.bin`);
+      // nosemgrep: request-input-to-filesystem-path -- `--out` est saisi par l'opérateur sur son poste (outil CLI de recette), pas une entrée réseau.
       writeFileSync(file, buffer);
       console.log(`\n[${step}] écrit : ${file} (${buffer.length} octets)`);
     } else {

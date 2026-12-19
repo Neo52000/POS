@@ -40,3 +40,31 @@ jobs:
           VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
           VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
           E2E_MOCK: '1'
+
+  # Audit path traversal du 19/12/2026 (docs/AUDIT-PATH-TRAVERSAL-2026-12-19.md).
+  # Job distinct, sans dépendance au build : un constat bloque la PR même si le
+  # reste de la CI est en échec. `--metrics=off` : aucune télémétrie envoyée.
+  semgrep:
+    name: Semgrep SAST
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    container:
+      image: semgrep/semgrep
+    steps:
+      - uses: actions/checkout@v4
+
+      # Règles communautaires téléchargées depuis semgrep.dev : un secret en dur
+      # dans le code échoue ici avant d'atteindre main.
+      - name: Secrets en dur (bloquant)
+        run: semgrep scan --metrics=off --config=p/secrets --error apps/ services/ packages/ supabase/functions/
+
+      # Les fixtures prouvent que les règles maison détectent encore les cas
+      # vulnérables (`ruleid`) sans signaler les cas sûrs (`ok`). Une règle
+      # cassée échouerait ici au lieu de laisser passer le scan à vide.
+      - name: Path traversal, fixtures des règles (bloquant)
+        run: semgrep --test --metrics=off --config .semgrep/path-traversal.yml .semgrep/tests/path-traversal.ts
+
+      # Entrée de requête vers un chemin de fichier ou une clé d'objet Storage.
+      # Un faux positif se traite par `nosemgrep: <règle> -- <justification>`.
+      - name: Path traversal, scan (bloquant)
+        run: semgrep scan --metrics=off --config=.semgrep/path-traversal.yml --error apps/ services/ packages/ supabase/functions/

@@ -11,6 +11,8 @@ export default tseslint.config(
       'supabase/functions/**',
       'apps/pos/src/types/supabase.ts',
       'apps/pos/dev-dist/**',
+      // Fixture Semgrep volontairement vulnérable, testée par `semgrep --test`.
+      '.semgrep/**',
     ],
   },
   js.configs.recommended,
