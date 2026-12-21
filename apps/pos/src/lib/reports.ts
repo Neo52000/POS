@@ -2,6 +2,7 @@ import {
   CLOSING_REPORT_KIND,
   buildCashMovementVoucher,
   buildReport,
+  changeFromPayments,
   normalizePaymentFigures,
   sessionDepositFigures,
   summarizeTickets,
@@ -109,6 +110,8 @@ export function closingReport(
     refunds_ttc_cents: Number(closing.refunds_ttc_cents),
     vat_breakdown: closing.vat_breakdown ?? [],
     payments,
+    // Règlements = montants remis : la ligne « Rendu monnaie » ramène le total au TTC net.
+    change_cents: changeFromPayments(payments, Number(closing.total_ttc_cents)),
     grand_total_perpetual_cents: Number(closing.grand_total_perpetual_cents),
     // Z1 0.4.0 : trous hors ligne non résolus (absent des clôtures antérieures).
     ...(closing.offline_gaps

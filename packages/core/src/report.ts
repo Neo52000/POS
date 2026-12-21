@@ -91,7 +91,7 @@ export interface ReportFigures {
   vat_breakdown: VatBreakdownEntry[];
   /** Montants remis par moyen de paiement (espèces : montant tendu, avant rendu). */
   payments: ReportPaymentFigure[];
-  /** Rendu monnaie total (connu pour X et en formation). */
+  /** Rendu monnaie total (X et formation : lu ; Z : déduit par `changeFromPayments`). */
   change_cents?: number;
   /** Tiroir : X et Z1 uniquement. */
   cash?: {
@@ -212,6 +212,25 @@ export function normalizePaymentFigures(raw: unknown): ReportPaymentFigure[] {
     }));
   }
   return [];
+}
+
+/**
+ * Rendu monnaie d'une clôture, déduit de ses règlements. `pos_closings.payments_breakdown` porte
+ * les montants remis (espèces : avant rendu) et la clôture ne stocke pas le rendu : la somme des
+ * règlements (acomptes imputés compris) dépasse donc le TTC net du rendu exact. Sans cette ligne,
+ * la section « Règlements » d'un Z ne retombe pas sur le TTC net dès qu'un client paie en espèces
+ * avec un billet. Données incohérentes (rendu supérieur aux espèces remises) : 0, rien n'est affiché.
+ */
+export function changeFromPayments(
+  payments: readonly ReportPaymentFigure[],
+  totalTtcCents: number,
+): number {
+  const paid = payments.reduce((sum, p) => sum + p.amount_cents, 0);
+  const cash = payments
+    .filter((p) => p.method === 'cash')
+    .reduce((sum, p) => sum + p.amount_cents, 0);
+  const change = paid - totalTtcCents;
+  return change > 0 && change <= cash ? change : 0;
 }
 
 /** Met en page un rapport X / Z1 / Z2 / Z3 (sections identiques à l'écran et sur papier). */

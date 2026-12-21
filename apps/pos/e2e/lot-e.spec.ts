@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { ensureSessionOpen, login, navLink, resetStorage } from './helpers';
+import { ensureSessionOpen, fillSettlementCheck, login, navLink, resetStorage } from './helpers';
 
 /** Remise globale, garde-fous de clôture Z et écran client (mode mock). */
 
@@ -58,6 +58,7 @@ test('clôture Z : ticket en attente averti, encaissement interrompu bloquant', 
   await page.getByTestId('park-cart').click();
   await navLink(page, 'Caisse').click();
   await expect(page.getByTestId('closing-parked-warning')).toContainText('1 ticket(s)');
+  await fillSettlementCheck(page);
   await expect(page.getByTestId('close-session-button')).toBeEnabled();
 
   // CB débitée puis coupure : le Z est bloqué.
@@ -84,6 +85,7 @@ test('clôture Z : ticket en attente averti, encaissement interrompu bloquant', 
   await expect(page.getByTestId('draft-banner')).toHaveCount(0);
   await navLink(page, 'Caisse').click();
   await expect(page.getByTestId('closing-draft-blocked')).toHaveCount(0);
+  await fillSettlementCheck(page);
   await expect(page.getByTestId('close-session-button')).toBeEnabled();
 });
 
