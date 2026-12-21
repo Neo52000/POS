@@ -325,7 +325,7 @@ remboursements.
 Le brouillon enregistre la `session_id` dans laquelle l'encaissement a commencé, pour que le
 message de blocage l'indique.
 
-#### Contrôle carte et chèques (PWA uniquement, sans changement serveur)
+#### Contrôle carte et chèques (v0.7.0, PWA uniquement, sans changement serveur)
 
 La carte bancaire et les chèques de la caisse doivent correspondre à ce que la banque encaissera.
 Avant le Z, l'opérateur relève le total du ticket de télécollecte du TPE et le total des chèques
