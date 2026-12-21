@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { ensureSessionOpen, login, navLink, resetStorage } from './helpers';
+import { ensureSessionOpen, fillSettlementCheck, login, navLink, resetStorage } from './helpers';
 
 /** Historique : consultation des jours précédents clôturés (Z journalier). */
 
@@ -31,6 +31,7 @@ test('jour clôturé de la veille : sélection, tickets, badge Z, retour à aujo
   await page.getByTestId('close-success').click();
   await expect(page.getByTestId('payment-sheet')).toBeHidden({ timeout: 8000 });
   await navLink(page, 'Caisse').click();
+  await fillSettlementCheck(page);
   await page.getByTestId('close-session-button').click();
   await expect(page.getByTestId('closing-result')).toBeVisible();
 

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   buildReport,
+  changeFromPayments,
   formatReportPeriod,
   normalizePaymentFigures,
   summarizeTickets,
@@ -184,5 +185,51 @@ describe('summarizeTickets', () => {
       vat_breakdown: [{ rate: '20.00', base_ht_cents: 500, vat_cents: 100, ttc_cents: 600 }],
       payments: [{ method: 'cash', amount_cents: 1400, count: 2 }],
     });
+  });
+});
+
+describe('changeFromPayments (rendu monnaie d’un Z)', () => {
+  it('déduit le rendu : règlements remis − TTC net', () => {
+    // Z1 n°20 : ticket de 34,64 € payé avec 50,00 €, rendu 15,36 €.
+    const payments = [
+      { method: 'cash', amount_cents: 7494, count: 4 },
+      { method: 'cb', amount_cents: 960, count: 1 },
+    ];
+    expect(changeFromPayments(payments, 6918)).toBe(1536);
+  });
+
+  it('0 quand les règlements tombent sur le TTC net (remboursement compris)', () => {
+    const payments = [
+      { method: 'cash', amount_cents: 2706 },
+      { method: 'cb', amount_cents: 1169 },
+    ];
+    expect(changeFromPayments(payments, 3875)).toBe(0);
+  });
+
+  it('compte les acomptes imputés parmi les règlements', () => {
+    const payments = [
+      { method: 'deposit', amount_cents: 3000 },
+      { method: 'cash', amount_cents: 8000 },
+    ];
+    expect(changeFromPayments(payments, 10000)).toBe(1000);
+  });
+
+  it('0 sur des données incohérentes (rendu supérieur aux espèces, règlements insuffisants)', () => {
+    expect(changeFromPayments([{ method: 'cb', amount_cents: 5000 }], 4000)).toBe(0);
+    expect(changeFromPayments([{ method: 'cash', amount_cents: 1000 }], 4000)).toBe(0);
+  });
+
+  it('le Z affiche alors la ligne « Rendu monnaie »', () => {
+    const z: ReportFigures = {
+      ...figures,
+      total_ttc_cents: 6918,
+      payments: [
+        { method: 'cash', amount_cents: 7494, count: 4 },
+        { method: 'cb', amount_cents: 960, count: 1 },
+      ],
+    };
+    z.change_cents = changeFromPayments(z.payments, z.total_ttc_cents);
+    const text = flat(buildReport(z, ctx({ kind: 'Z1', period_end: '2026-11-21T09:16:00.000Z' })));
+    expect(text.replace(/[\u00a0\u202f]/g, ' ')).toContain('Rendu monnaie=-15,36 €');
   });
 });

@@ -1,0 +1,64 @@
+import { expect, test } from '@playwright/test';
+import { ensureSessionOpen, login, navLink, resetStorage } from './helpers';
+
+/**
+ * Contrôle carte et chèques à la clôture : la caisse doit correspondre à la télécollecte du TPE et
+ * aux chèques du tiroir, c'est-à-dire à ce que la banque encaissera.
+ */
+
+test('Z bloqué tant que le TPE et les chèques ne sont pas relevés, écart justifié et tracé', async ({
+  page,
+}) => {
+  await resetStorage(page);
+  await login(page);
+  await ensureSessionOpen(page);
+
+  // Une vente carte de 2,45 €.
+  await page.getByTestId('product-search').fill('cahier');
+  await page.getByTestId('product-tile').filter({ hasText: 'Cahier' }).first().click();
+  await page.getByTestId('checkout-button').click();
+  await page.getByTestId('pay-cb').click();
+  await expect(page.getByTestId('payment-list')).toContainText('Carte bancaire');
+  await page.getByTestId('validate-payment').click();
+  await page.getByTestId('close-success').click();
+  await expect(page.getByTestId('payment-sheet')).toBeHidden({ timeout: 8000 });
+
+  await navLink(page, 'Caisse').click();
+  const close = page.getByTestId('close-session-button');
+  await expect(page.getByTestId('settlement-expected-cb')).toHaveText(/2,45/);
+  await expect(page.getByTestId('settlement-expected-cheque')).toHaveText(/0,00/);
+
+  // Rien de relevé : pas de Z.
+  await expect(page.getByTestId('settlement-variance-cb')).toHaveText('TPE à saisir');
+  await expect(close).toBeDisabled();
+
+  // Le TPE a encaissé 100,00 € de plus que la caisse (vente carte sans ticket).
+  await page.getByTestId('settlement-declared-cb').fill('102,45');
+  await page.getByTestId('settlement-declared-cheque').fill('0');
+  await expect(page.getByTestId('settlement-variance-cb')).toHaveText(/Écart \+100,00/);
+  await expect(page.getByTestId('settlement-variance-cheque')).toHaveText('Conforme');
+  await expect(page.getByTestId('settlement-row-cb')).toContainText('n’a pas de ticket');
+  await expect(close).toBeDisabled();
+
+  // Saisie invalide : toujours bloqué. Montant conforme : Z possible sans motif.
+  await page.getByTestId('settlement-declared-cb').fill('abc');
+  await expect(close).toBeDisabled();
+  await page.getByTestId('settlement-declared-cb').fill('2,45');
+  await expect(page.getByTestId('settlement-variance-cb')).toHaveText('Conforme');
+  await expect(page.getByTestId('settlement-reason')).toHaveCount(0);
+  await expect(close).toBeEnabled();
+
+  // Écart conservé : motif obligatoire, tracé avec la clôture.
+  await page.getByTestId('settlement-declared-cb').fill('102,45');
+  await expect(close).toBeDisabled();
+  await page.getByTestId('settlement-reason').fill('Acompte commande web réglé sur le TPE');
+  await expect(close).toBeEnabled();
+  await close.click();
+  await expect(page.getByTestId('closing-result')).toBeVisible();
+  const notes = page.getByTestId('closing-notes');
+  await expect(notes).toContainText('Contrôle règlements');
+  await expect(notes).toContainText(
+    /Carte bancaire caisse 2,45\s€ \/ TPE 102,45\s€ \(écart 100,00\s€\)/,
+  );
+  await expect(notes).toContainText('Motif : Acompte commande web réglé sur le TPE');
+});

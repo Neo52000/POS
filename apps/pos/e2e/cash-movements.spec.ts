@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
-import { ensureSessionOpen, login, navLink, resetStorage } from './helpers';
+import { ensureSessionOpen, fillSettlementCheck, login, navLink, resetStorage } from './helpers';
 
 /** Mouvements d'espèces hors vente (0.5.0) : saisie, bon imprimé, lecture X et Z1. */
 
@@ -84,6 +84,7 @@ test('remise en banque et apport : bon imprimé, espèces attendues en X et au Z
 
   // Z1 : même attendu, section des mouvements, écart sur le comptage.
   await navLink(page, 'Caisse').click();
+  await fillSettlementCheck(page);
   await page.getByTestId('close-session-button').click();
   await expect(page.getByTestId('closing-result')).toBeVisible();
   const z = page.getByTestId('closing-result').getByTestId('report-preview');

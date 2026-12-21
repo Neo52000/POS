@@ -1,7 +1,7 @@
 import path from 'node:path';
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
-import { ensureSessionOpen, login, navLink, resetStorage } from './helpers';
+import { ensureSessionOpen, fillSettlementCheck, login, navLink, resetStorage } from './helpers';
 
 /**
  * Lecture X, clôtures Z1 / Z2, mode formation, thème clair et mode tactile (mode mock).
@@ -97,6 +97,7 @@ test('lecture X sans remise à zéro, Z1 à la clôture, Z2 du mois précédent'
 
   // Clôture Z1 : rapport imprimé automatiquement, visible dans Rapports.
   await navLink(page, 'Caisse').click();
+  await fillSettlementCheck(page);
   await page.getByTestId('close-session-button').click();
   await expect(page.getByTestId('closing-result')).toBeVisible();
   await expect(page.getByTestId('report-preview')).toContainText('CLÔTURE JOURNALIÈRE Z1');

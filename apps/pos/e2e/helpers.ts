@@ -42,3 +42,19 @@ export function navLink(page: Page, name: string | RegExp) {
     .getByRole('navigation', { name: 'Navigation principale' })
     .getByRole('link', { name });
 }
+
+/**
+ * Contrôle carte et chèques de la clôture : relève exactement les montants de la caisse (télécollecte
+ * du TPE et chèques du tiroir conformes, aucun écart), ce qui autorise le Z.
+ */
+export async function fillSettlementCheck(page: Page): Promise<void> {
+  for (const method of ['cb', 'cheque']) {
+    const expected = page.getByTestId(`settlement-expected-${method}`);
+    await expect(expected).toBeVisible();
+    const cents = Number(await expected.getAttribute('data-cents'));
+    await page
+      .getByTestId(`settlement-declared-${method}`)
+      .fill((cents / 100).toFixed(2).replace('.', ','));
+    await expect(page.getByTestId(`settlement-variance-${method}`)).toHaveText('Conforme');
+  }
+}

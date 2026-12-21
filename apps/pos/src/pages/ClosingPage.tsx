@@ -14,12 +14,18 @@ import {
 import {
   cashMovementLabel,
   cashMovementTotals,
+  hasSettlementVariance,
   normalizePaymentFigures,
   PAYMENT_METHOD_LABELS,
   isPaymentMethod,
+  SETTLEMENT_CHECK_METHODS,
+  settlementCheck,
+  settlementCheckNote,
+  settlementExpected,
   signedMovementAmount,
 } from '@pos/core';
 import { parseEuroToCents } from '@pos/core';
+import type { SettlementCheck } from '@pos/core';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { NumPad } from '@/components/ui/numpad';
@@ -27,12 +33,18 @@ import { CashCountGrid, cashCountTotal } from '@/components/session/CashCountGri
 import type { CashCounts } from '@/components/session/CashCountGrid';
 import { DayKpiStrip } from '@/components/kpi/DayKpiStrip';
 import { CashMovementDialog } from '@/components/session/CashMovementDialog';
+import {
+  EMPTY_SETTLEMENT_DECLARED,
+  SettlementCheckPanel,
+} from '@/components/session/SettlementCheckPanel';
+import type { SettlementDeclared } from '@/components/session/SettlementCheckPanel';
 import { ReportPreview } from '@/components/ticket/ReportPreview';
 import { useSessionCashMovements } from '@/hooks/useCashMovements';
 import { useSessionDeposits } from '@/hooks/useDeposits';
 import { usePrinter } from '@/hooks/usePrinter';
 import { updateCachedSession, useSession } from '@/hooks/useSession';
 import { useOfflineQueue } from '@/hooks/useOfflineQueue';
+import { useSessionSettlements } from '@/hooks/useSessionSettlements';
 import { useTodayTickets } from '@/hooks/useTodayTickets';
 import { describeApiError } from '@/lib/edge';
 import { useSessionStale } from '@/lib/sessionStale';
@@ -51,6 +63,9 @@ import type { CloseSessionResult, PosRegister, PosSession } from '@/types/pos';
 
 const paymentLabel = (method: string): string =>
   isPaymentMethod(method) ? PAYMENT_METHOD_LABELS[method] : method;
+
+/** Longueur minimale du motif d'un écart carte ou chèques conservé à la clôture. */
+const SETTLEMENT_REASON_MIN = 3;
 
 /** Mode formation : ouverture et clôture de session (actes fiscaux réels) indisponibles. */
 function TrainingNotice() {
@@ -230,6 +245,11 @@ function ClosingResult({
             {formatEurCents(variance)}
           </dd>
         </dl>
+        {closed.notes && (
+          <p className="rounded-xl bg-bg px-3 py-2 text-sm text-muted" data-testid="closing-notes">
+            {closed.notes}
+          </p>
+        )}
         {closing && (
           <>
             <div className="border-t border-border pt-3">
@@ -397,13 +417,52 @@ function CloseSession({
   const todaySales = (tickets.data ?? []).filter((t) => t.session_id === session.id);
   const todayTotal = todaySales.reduce((s, t) => s + Number(t.total_ttc_cents), 0);
 
+  // Contrôle carte et chèques : ce que la caisse a enregistré contre ce que la banque encaissera
+  // (télécollecte du TPE, chèques du tiroir), tant qu'un ticket manquant peut encore être saisi.
+  const settlements = useSessionSettlements(session.id);
+  const sessionDeposits = useSessionDeposits(session.id);
+  const [declared, setDeclared] = useState<SettlementDeclared>(EMPTY_SETTLEMENT_DECLARED);
+  const [settlementReason, setSettlementReason] = useState('');
+  const settlementUnavailable = settlements.isError || sessionDeposits.isError;
+  const expectedSettlements = useMemo(
+    () =>
+      settlements.data && sessionDeposits.data
+        ? settlementExpected(settlements.data, sessionDeposits.data)
+        : null,
+    [settlements.data, sessionDeposits.data],
+  );
+  const settlementChecks = useMemo<Array<SettlementCheck | null>>(
+    () =>
+      SETTLEMENT_CHECK_METHODS.map((method) => {
+        if (!expectedSettlements || declared[method].trim() === '') return null;
+        const cents = parseEuroToCents(declared[method]);
+        return cents === null ? null : settlementCheck(expectedSettlements[method], cents);
+      }),
+    [expectedSettlements, declared],
+  );
+  const doneChecks = settlementChecks.filter((c): c is SettlementCheck => c !== null);
+  const settlementIncomplete = doneChecks.length < SETTLEMENT_CHECK_METHODS.length;
+  const settlementReasonMissing =
+    hasSettlementVariance(doneChecks) && settlementReason.trim().length < SETTLEMENT_REASON_MIN;
+  // Règlements illisibles : le contrôle est signalé dans les notes mais ne bloque pas le Z.
+  const settlementBlocks =
+    !settlementUnavailable && (settlementIncomplete || settlementReasonMissing);
+
   const close = async (): Promise<void> => {
     setPending(true);
     try {
       const r = await rpc<CloseSessionResult>('pos_close_session', {
         p_session_id: session.id,
         p_counted_cash_cents: counted,
-        p_notes: notes.trim() || null,
+        p_notes:
+          [
+            notes.trim(),
+            settlementUnavailable
+              ? 'Contrôle règlements impossible (règlements de la session illisibles)'
+              : settlementCheckNote(doneChecks, settlementReason),
+          ]
+            .filter(Boolean)
+            .join(' | ') || null,
       });
       // Résultat remonté à la page avant `setSession(null)` : ce composant est alors démonté.
       onClosed(r);
@@ -520,6 +579,17 @@ function CloseSession({
               : null
         }
       />
+      <SettlementCheckPanel
+        expected={expectedSettlements}
+        loading={!settlementUnavailable && !expectedSettlements}
+        unavailable={settlementUnavailable}
+        declared={declared}
+        onDeclaredChange={setDeclared}
+        checks={settlementChecks}
+        reason={settlementReason}
+        onReasonChange={setSettlementReason}
+        stale={stale}
+      />
       <CashCountGrid counts={counts} onChange={setCounts} />
       <label className="flex flex-col gap-1.5 text-sm text-muted">
         Notes (optionnel)
@@ -535,7 +605,15 @@ function CloseSession({
       <Button
         variant="danger"
         size="pay"
-        disabled={pending || cartLines > 0 || offline || queueBlocks || draftBlocks || training}
+        disabled={
+          pending ||
+          cartLines > 0 ||
+          offline ||
+          queueBlocks ||
+          draftBlocks ||
+          training ||
+          settlementBlocks
+        }
         onClick={() => void close()}
         data-testid="close-session-button"
       >

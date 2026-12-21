@@ -325,6 +325,28 @@ remboursements.
 Le brouillon enregistre la `session_id` dans laquelle l'encaissement a commencé, pour que le
 message de blocage l'indique.
 
+#### Contrôle carte et chèques (PWA uniquement, sans changement serveur)
+
+La carte bancaire et les chèques de la caisse doivent correspondre à ce que la banque encaissera.
+Avant le Z, l'opérateur relève le total du ticket de télécollecte du TPE et le total des chèques
+du tiroir (`settlement-check`) ; la PWA les compare à l'attendu de la session.
+
+- Attendu par moyen (`@pos/core` `settlementCheck.ts`) : Σ règlements des tickets de la session
+  (remboursements négatifs) + acomptes versés − acomptes remboursés. Lecture RLS de
+  `pos_transactions` et `pos_payments` (`useSessionSettlements`), sans écriture ni trace JET.
+- **Z bloqué** tant que les deux montants ne sont pas saisis, ou qu'un écart n'a pas de motif
+  (3 caractères au moins). Un écart se corrige d'abord en saisissant le ticket manquant ; sur une
+  session périmée (§14.2) seul le motif est possible.
+- Trace : `Contrôle règlements : Carte bancaire caisse … / TPE … (écart …) ; Chèque caisse … /
+tiroir … (écart …). Motif : …`, ajoutée à `pos_sessions.notes` (`p_notes` de
+  `pos_close_session`, inchangé) et affichée sur le récapitulatif de clôture (`closing-notes`).
+- Règlements illisibles : le contrôle est signalé dans les notes et ne bloque pas le Z.
+
+Rendu monnaie des Z : `payments_breakdown` porte les montants remis (espèces avant rendu). Le
+rapport Z déduit le rendu (`changeFromPayments` : Σ règlements − TTC net) et affiche la ligne
+« Rendu monnaie », comme la lecture X ; la section « Règlements » retombe ainsi sur le TTC net.
+Affichage seul : la clôture enregistrée et son empreinte sont inchangées, duplicatas compris.
+
 ### 12.8 Écran client (`/display`)
 
 Route de premier niveau, **hors authentification** : elle ne démarre ni le runtime hors ligne ni

@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
-import { ensureSessionOpen, login, navLink, resetStorage } from './helpers';
+import { ensureSessionOpen, fillSettlementCheck, login, navLink, resetStorage } from './helpers';
 
 /** Mode hors ligne (lot 4) en mode mock : interrupteur réseau `pos.mock.offline`. */
 
@@ -198,5 +198,6 @@ test('vente en échec au rejeu : Z bloqué, abandon admin tracé, Z débloqué',
   expect(traced).toBe(true);
   await navLink(page, 'Caisse').click();
   await expect(page.getByTestId('closing-queue-blocked')).toHaveCount(0);
+  await fillSettlementCheck(page);
   await expect(page.getByTestId('close-session-button')).toBeEnabled();
 });

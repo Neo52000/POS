@@ -376,6 +376,10 @@ function from(table: string) {
       rows = [...mockState().closings]
         .sort((a, b) => b.closing_number - a.closing_number)
         .map((c) => ({ ...c }) as unknown as Record<string, unknown>);
+    else if (table === 'pos_transactions')
+      rows = mockState().transactions.map(
+        (t) => ({ ...t.transaction }) as unknown as Record<string, unknown>,
+      );
     else if (table === 'pos_payments')
       rows = mockState().transactions.flatMap((t) =>
         t.payments.map((p) => ({ ...p }) as unknown as Record<string, unknown>),
