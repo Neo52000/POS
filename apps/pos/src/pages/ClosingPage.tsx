@@ -14,7 +14,9 @@ import {
 import {
   cashMovementLabel,
   cashMovementTotals,
+  changeFromPayments,
   hasSettlementVariance,
+  netPaymentFigures,
   normalizePaymentFigures,
   PAYMENT_METHOD_LABELS,
   isPaymentMethod,
@@ -59,10 +61,16 @@ import { useParkedStore } from '@/stores/parkedStore';
 import { useSessionStore } from '@/stores/sessionStore';
 import { useTrainingStore } from '@/stores/trainingStore';
 import { useUiStore } from '@/stores/uiStore';
-import type { CloseSessionResult, PosRegister, PosSession } from '@/types/pos';
+import type { CloseSessionResult, PosClosing, PosRegister, PosSession } from '@/types/pos';
 
 const paymentLabel = (method: string): string =>
   isPaymentMethod(method) ? PAYMENT_METHOD_LABELS[method] : method;
+
+/** Règlements d'une clôture, espèces nettes du rendu monnaie (comme sur le rapport Z). */
+function closingNetPayments(closing: PosClosing) {
+  const payments = normalizePaymentFigures(closing.payments_breakdown);
+  return netPaymentFigures(payments, changeFromPayments(payments, Number(closing.total_ttc_cents)));
+}
 
 /** Longueur minimale du motif d'un écart carte ou chèques conservé à la clôture. */
 const SETTLEMENT_REASON_MIN = 3;
@@ -281,7 +289,7 @@ function ClosingResult({
             <div className="border-t border-border pt-3">
               <p className="mb-2 text-xs uppercase tracking-wide text-muted">Moyens de paiement</p>
               <dl className="grid grid-cols-2 gap-x-6 gap-y-1 text-base">
-                {normalizePaymentFigures(closing.payments_breakdown).map((p) => (
+                {closingNetPayments(closing).map((p) => (
                   <div key={p.method} className="contents">
                     <dt className="text-muted">{paymentLabel(p.method)}</dt>
                     <dd className="tabular">{formatEurCents(p.amount_cents)}</dd>

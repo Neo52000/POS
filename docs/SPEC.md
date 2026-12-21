@@ -342,9 +342,11 @@ tiroir … (écart …). Motif : …`, ajoutée à `pos_sessions.notes` (`p_note
   `pos_close_session`, inchangé) et affichée sur le récapitulatif de clôture (`closing-notes`).
 - Règlements illisibles : le contrôle est signalé dans les notes et ne bloque pas le Z.
 
-Rendu monnaie des Z : `payments_breakdown` porte les montants remis (espèces avant rendu). Le
-rapport Z déduit le rendu (`changeFromPayments` : Σ règlements − TTC net) et affiche la ligne
-« Rendu monnaie », comme la lecture X ; la section « Règlements » retombe ainsi sur le TTC net.
+Espèces nettes sur les rapports (v0.7.1) : `payments_breakdown` porte les montants remis (espèces
+avant rendu). Les rapports X et Z affichent les espèces nettes du rendu (`netPaymentFigures`),
+le rendu d'un Z étant déduit de ses règlements (`changeFromPayments` : Σ règlements − TTC net).
+La section « Règlements » retombe ainsi sur le TTC net sans ligne « Rendu monnaie » : un billet
+de 50 € pour 34,64 € d'achat compte pour 34,64 €. Le récapitulatif de clôture suit la même règle.
 Affichage seul : la clôture enregistrée et son empreinte sont inchangées, duplicatas compris.
 
 ### 12.8 Écran client (`/display`)
