@@ -4,6 +4,7 @@ import {
   buildReport,
   changeFromPayments,
   formatReportPeriod,
+  netPaymentFigures,
   normalizePaymentFigures,
   summarizeTickets,
   type ReportContext,
@@ -219,7 +220,7 @@ describe('changeFromPayments (rendu monnaie d’un Z)', () => {
     expect(changeFromPayments([{ method: 'cash', amount_cents: 1000 }], 4000)).toBe(0);
   });
 
-  it('le Z affiche alors la ligne « Rendu monnaie »', () => {
+  it('le Z affiche alors les espèces nettes, sans ligne « Rendu monnaie »', () => {
     const z: ReportFigures = {
       ...figures,
       total_ttc_cents: 6918,
@@ -230,6 +231,50 @@ describe('changeFromPayments (rendu monnaie d’un Z)', () => {
     };
     z.change_cents = changeFromPayments(z.payments, z.total_ttc_cents);
     const text = flat(buildReport(z, ctx({ kind: 'Z1', period_end: '2026-11-21T09:16:00.000Z' })));
-    expect(text.replace(/[\u00a0\u202f]/g, ' ')).toContain('Rendu monnaie=-15,36 €');
+    const plain = text.replace(/[\u00a0\u202f]/g, ' ');
+    expect(plain).toContain('Espèces (4)=59,58 €');
+    expect(plain).toContain('Carte bancaire (1)=9,60 €');
+    expect(plain).not.toContain('Rendu monnaie');
+  });
+});
+
+describe('netPaymentFigures (espèces nettes du rendu)', () => {
+  const payments = [
+    { method: 'cash', amount_cents: 7494, count: 4 },
+    { method: 'cb', amount_cents: 960, count: 1 },
+  ];
+
+  it('retire le rendu des espèces, laisse les autres moyens et les compteurs', () => {
+    expect(netPaymentFigures(payments, 1536)).toEqual([
+      { method: 'cash', amount_cents: 5958, count: 4 },
+      { method: 'cb', amount_cents: 960, count: 1 },
+    ]);
+  });
+
+  it('ne modifie pas les règlements reçus', () => {
+    netPaymentFigures(payments, 1536);
+    expect(payments[0]!.amount_cents).toBe(7494);
+  });
+
+  it('sans rendu : règlements inchangés', () => {
+    expect(netPaymentFigures(payments, 0)).toEqual(payments);
+    expect(netPaymentFigures(payments, undefined)).toEqual(payments);
+  });
+
+  it('rendu supérieur aux espèces : règlements inchangés, rendu affiché à part', () => {
+    const odd = [{ method: 'cb', amount_cents: 5000, count: 1 }];
+    expect(netPaymentFigures(odd, 1000)).toEqual(odd);
+    const text = flat(buildReport({ ...figures, payments: odd, change_cents: 1000 }, ctx()));
+    expect(text.replace(/[\u00a0\u202f]/g, ' ')).toContain('Rendu monnaie=-10,00 €');
+  });
+
+  it('la lecture X affiche aussi les espèces nettes', () => {
+    const x = buildReport(
+      { ...figures, total_ttc_cents: 6918, payments, change_cents: 1536 },
+      ctx({ kind: 'X' }),
+    );
+    const text = flat(x).replace(/[\u00a0\u202f]/g, ' ');
+    expect(text).toContain('Espèces (4)=59,58 €');
+    expect(text).not.toContain('Rendu monnaie');
   });
 });

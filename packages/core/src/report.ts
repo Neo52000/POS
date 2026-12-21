@@ -89,7 +89,10 @@ export interface ReportFigures {
   /** Somme (négative) des remboursements TTC. */
   refunds_ttc_cents: number;
   vat_breakdown: VatBreakdownEntry[];
-  /** Montants remis par moyen de paiement (espèces : montant tendu, avant rendu). */
+  /**
+   * Montants remis par moyen de paiement (espèces : montant tendu, avant rendu). Le rapport
+   * affiche les espèces nettes du rendu (`netPaymentFigures`).
+   */
   payments: ReportPaymentFigure[];
   /** Rendu monnaie total (X et formation : lu ; Z : déduit par `changeFromPayments`). */
   change_cents?: number;
@@ -233,6 +236,30 @@ export function changeFromPayments(
   return change > 0 && change <= cash ? change : 0;
 }
 
+/**
+ * Règlements nets du rendu monnaie : les espèces passent du montant remis au montant encaissé
+ * (remis − rendu), les autres moyens sont inchangés. Leur somme égale alors le TTC net, ce que
+ * l'on attend en lisant un Z : un billet de 50 € pour 34,64 € d'achat compte pour 34,64 €.
+ * Rendu nul, négatif ou supérieur aux espèces remises (données incohérentes) : règlements rendus
+ * tels quels.
+ */
+export function netPaymentFigures(
+  payments: readonly ReportPaymentFigure[],
+  changeCents: number | null | undefined,
+): ReportPaymentFigure[] {
+  const cash = payments
+    .filter((p) => p.method === 'cash')
+    .reduce((sum, p) => sum + p.amount_cents, 0);
+  let remaining = changeCents ?? 0;
+  if (remaining <= 0 || remaining > cash) return payments.map((p) => ({ ...p }));
+  return payments.map((p) => {
+    if (p.method !== 'cash' || remaining === 0 || p.amount_cents <= 0) return { ...p };
+    const cut = Math.min(remaining, p.amount_cents);
+    remaining -= cut;
+    return { ...p, amount_cents: p.amount_cents - cut };
+  });
+}
+
 /** Met en page un rapport X / Z1 / Z2 / Z3 (sections identiques à l'écran et sur papier). */
 export function buildReport(figures: ReportFigures, ctx: ReportContext): ReportPayload {
   const sections: ReportSection[] = [];
@@ -288,14 +315,23 @@ export function buildReport(figures: ReportFigures, ctx: ReportContext): ReportP
     sections.push({ title: 'TVA par taux', rows });
   }
 
-  const payments: ReportRow[] = figures.payments
+  // Espèces affichées nettes du rendu : la section retombe sur le TTC net, sans calcul à faire.
+  const paid = (list: readonly ReportPaymentFigure[]): number =>
+    list.reduce((sum, p) => sum + p.amount_cents, 0);
+  const netPayments = netPaymentFigures(figures.payments, figures.change_cents);
+  const payments: ReportRow[] = netPayments
     .filter((p) => p.amount_cents !== 0 || (p.count ?? 0) > 0)
     .sort((a, b) => a.method.localeCompare(b.method))
     .map((p) => ({
       label: `${paymentLabel(p.method)}${p.count != null ? ` (${p.count})` : ''}`,
       value: money(p.amount_cents),
     }));
-  if (figures.change_cents != null && figures.change_cents !== 0) {
+  // Rendu non imputable aux espèces (données incohérentes) : il reste affiché à part.
+  if (
+    figures.change_cents != null &&
+    figures.change_cents !== 0 &&
+    paid(netPayments) === paid(figures.payments)
+  ) {
     payments.push({ label: 'Rendu monnaie', value: money(-figures.change_cents) });
   }
   if (payments.length === 0) payments.push({ label: 'Aucun règlement' });
