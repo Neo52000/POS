@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Navigate } from 'react-router-dom';
 import { AlertTriangle, Camera, PackagePlus, Search, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -297,8 +297,9 @@ export function SalePage() {
     }
   };
 
-  // Raccourcis clavier (inactifs quand un dialogue est ouvert).
-  useEffect(() => {
+  // Raccourcis clavier (inactifs quand un dialogue est ouvert). Effet de layout : l'écouteur est
+  // réinstallé dès la fermeture du dialogue, sinon une touche pressée aussitôt après est perdue.
+  useLayoutEffect(() => {
     if (anyDialogOpen) return;
     const onKey = (e: KeyboardEvent): void => {
       const ctrlEnter = e.key === 'Enter' && (e.ctrlKey || e.metaKey);
