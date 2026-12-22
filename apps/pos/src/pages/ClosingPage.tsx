@@ -37,6 +37,7 @@ import { DayKpiStrip } from '@/components/kpi/DayKpiStrip';
 import { CashMovementDialog } from '@/components/session/CashMovementDialog';
 import {
   EMPTY_SETTLEMENT_DECLARED,
+  SETTLEMENT_DECLARED_LABEL,
   SettlementCheckPanel,
 } from '@/components/session/SettlementCheckPanel';
 import type { SettlementDeclared } from '@/components/session/SettlementCheckPanel';
@@ -455,6 +456,27 @@ function CloseSession({
   // Règlements illisibles : le contrôle est signalé dans les notes mais ne bloque pas le Z.
   const settlementBlocks =
     !settlementUnavailable && (settlementIncomplete || settlementReasonMissing);
+  // Ce qui manque au contrôle, affiché au-dessus du bouton : un bouton grisé sans explication
+  // laisse l'opérateur sans issue (le contrôle est plus haut dans la page).
+  const settlementTodo: string[] = [];
+  if (settlementBlocks) {
+    if (!expectedSettlements) settlementTodo.push('Lecture des règlements de la session en cours.');
+    else {
+      SETTLEMENT_CHECK_METHODS.forEach((method, i) => {
+        if (settlementChecks[i]) return;
+        settlementTodo.push(
+          declared[method].trim() === ''
+            ? `${SETTLEMENT_DECLARED_LABEL[method]} à saisir (0 s’il n’y en a pas).`
+            : `${SETTLEMENT_DECLARED_LABEL[method]} : montant invalide, format attendu 123,45.`,
+        );
+      });
+      if (settlementReasonMissing) {
+        settlementTodo.push(
+          `Motif de l’écart à saisir (${SETTLEMENT_REASON_MIN} caractères au moins).`,
+        );
+      }
+    }
+  }
 
   const close = async (): Promise<void> => {
     setPending(true);
@@ -610,6 +632,33 @@ function CloseSession({
       <p className="text-sm text-muted">
         L’écart (comptage − attendu) est calculé par le serveur à la clôture.
       </p>
+      {settlementTodo.length > 0 && (
+        <div
+          className="rounded-xl bg-warning/10 px-3 py-2 text-sm text-warning"
+          role="status"
+          data-testid="closing-settlement-blocked"
+        >
+          <p className="font-semibold">Clôture bloquée par le contrôle carte et chèques :</p>
+          <ul className="list-disc pl-5">
+            {settlementTodo.map((t) => (
+              <li key={t}>{t}</li>
+            ))}
+          </ul>
+          {expectedSettlements && (
+            <button
+              type="button"
+              className="mt-1 min-h-11 underline"
+              onClick={() =>
+                document
+                  .querySelector('[data-testid="settlement-check"]')
+                  ?.scrollIntoView({ block: 'center' })
+              }
+            >
+              Aller au contrôle carte et chèques
+            </button>
+          )}
+        </div>
+      )}
       <Button
         variant="danger"
         size="pay"

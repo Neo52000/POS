@@ -31,6 +31,9 @@ test('Z bloqué tant que le TPE et les chèques ne sont pas relevés, écart jus
   // Rien de relevé : pas de Z.
   await expect(page.getByTestId('settlement-variance-cb')).toHaveText('TPE à saisir');
   await expect(close).toBeDisabled();
+  const todo = page.getByTestId('closing-settlement-blocked');
+  await expect(todo).toContainText('Total de la télécollecte du TPE à saisir');
+  await expect(todo).toContainText('Total des chèques du tiroir à saisir');
 
   // Le TPE a encaissé 100,00 € de plus que la caisse (vente carte sans ticket).
   await page.getByTestId('settlement-declared-cb').fill('102,45');
@@ -38,14 +41,17 @@ test('Z bloqué tant que le TPE et les chèques ne sont pas relevés, écart jus
   await expect(page.getByTestId('settlement-variance-cb')).toHaveText(/Écart \+100,00/);
   await expect(page.getByTestId('settlement-variance-cheque')).toHaveText('Conforme');
   await expect(page.getByTestId('settlement-row-cb')).toContainText('n’a pas de ticket');
+  await expect(todo).toContainText('Motif de l’écart à saisir');
   await expect(close).toBeDisabled();
 
   // Saisie invalide : toujours bloqué. Montant conforme : Z possible sans motif.
   await page.getByTestId('settlement-declared-cb').fill('abc');
+  await expect(todo).toContainText('montant invalide');
   await expect(close).toBeDisabled();
   await page.getByTestId('settlement-declared-cb').fill('2,45');
   await expect(page.getByTestId('settlement-variance-cb')).toHaveText('Conforme');
   await expect(page.getByTestId('settlement-reason')).toHaveCount(0);
+  await expect(todo).toHaveCount(0);
   await expect(close).toBeEnabled();
 
   // Écart conservé : motif obligatoire, tracé avec la clôture.
@@ -61,4 +67,28 @@ test('Z bloqué tant que le TPE et les chèques ne sont pas relevés, écart jus
     /Carte bancaire caisse 2,45\s€ \/ TPE 102,45\s€ \(écart 100,00\s€\)/,
   );
   await expect(notes).toContainText('Motif : Acompte commande web réglé sur le TPE');
+});
+
+test('mode tactile : relevés saisis au clavier virtuel, Z possible', async ({ page }) => {
+  await resetStorage(page);
+  await page.evaluate(() =>
+    localStorage.setItem(
+      'pos.settings.v1',
+      JSON.stringify({ state: { touchMode: true, virtualKeyboard: true }, version: 0 }),
+    ),
+  );
+  await login(page);
+  await ensureSessionOpen(page);
+  await navLink(page, 'Caisse').click();
+
+  for (const method of ['cb', 'cheque']) {
+    await page.getByTestId(`settlement-declared-${method}`).click();
+    await page.getByTestId('vk-0').click();
+    await expect(page.getByTestId(`settlement-variance-${method}`)).toHaveText('Conforme');
+  }
+  await page.getByTestId('vk-close').click();
+  const close = page.getByTestId('close-session-button');
+  await expect(close).toBeEnabled();
+  await close.click();
+  await expect(page.getByTestId('closing-result')).toBeVisible();
 });
