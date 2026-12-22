@@ -13,7 +13,7 @@ export type SettlementDeclared = Record<SettlementCheckMethod, string>;
 
 export const EMPTY_SETTLEMENT_DECLARED: SettlementDeclared = { cb: '', cheque: '' };
 
-const DECLARED_LABEL: Record<SettlementCheckMethod, string> = {
+export const SETTLEMENT_DECLARED_LABEL: Record<SettlementCheckMethod, string> = {
   cb: 'Total de la télécollecte du TPE',
   cheque: 'Total des chèques du tiroir',
 };
@@ -120,9 +120,9 @@ export function SettlementCheckPanel({
                 inputMode="decimal"
                 placeholder="0,00"
                 className={cn('h-12 text-right tabular', invalid && 'border-danger')}
-                aria-label={DECLARED_LABEL[method]}
+                aria-label={SETTLEMENT_DECLARED_LABEL[method]}
                 aria-invalid={invalid}
-                title={DECLARED_LABEL[method]}
+                title={SETTLEMENT_DECLARED_LABEL[method]}
                 data-testid={`settlement-declared-${method}`}
               />
               <p

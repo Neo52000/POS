@@ -336,7 +336,8 @@ du tiroir (`settlement-check`) ; la PWA les compare à l'attendu de la session.
   `pos_transactions` et `pos_payments` (`useSessionSettlements`), sans écriture ni trace JET.
 - **Z bloqué** tant que les deux montants ne sont pas saisis, ou qu'un écart n'a pas de motif
   (3 caractères au moins). Un écart se corrige d'abord en saisissant le ticket manquant ; sur une
-  session périmée (§14.2) seul le motif est possible.
+  session périmée (§14.2) seul le motif est possible. Ce qui manque est listé au-dessus du bouton
+  de clôture (`closing-settlement-blocked`) ; sans carte ou sans chèque, saisir 0.
 - Trace : `Contrôle règlements : Carte bancaire caisse … / TPE … (écart …) ; Chèque caisse … /
 tiroir … (écart …). Motif : …`, ajoutée à `pos_sessions.notes` (`p_notes` de
   `pos_close_session`, inchangé) et affichée sur le récapitulatif de clôture (`closing-notes`).
