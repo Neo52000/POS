@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useLayoutEffect, useMemo, useState } from 'react';
 import { Clock, Loader2, Minus, PauseCircle, Pencil, Percent, Plus, Trash2 } from 'lucide-react';
 import type { ComputedLine } from '@pos/core';
 import { Badge } from '@/components/ui/badge';
@@ -171,7 +171,8 @@ export function CartPanel({
   const maxDiscountPercent = useSettingsStore((s) => s.maxDiscountPercent);
   const { isAdmin } = useIsAdmin();
   const modalOpen = discountLine !== null || qtyLine !== null || confirmClear;
-  useEffect(() => {
+  // Effet de layout : la page réactive ses raccourcis dans le même rendu que la fermeture.
+  useLayoutEffect(() => {
     onModalChange(modalOpen);
   }, [modalOpen, onModalChange]);
   const globalDiscount = useCartStore((s) => s.global_discount_percent);
