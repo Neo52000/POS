@@ -358,6 +358,30 @@ async function rpc(name: string, params: Record<string, unknown> = {}): Promise<
   }
 }
 
+/** RPC filtrable et chaînable comme PostgREST : `rpc(…).gt(k, n).order(k).limit(n)`, ordre croissant. */
+function rpcQuery(name: string, params: Record<string, unknown> = {}) {
+  type Row = Record<string, unknown>;
+  let shape = (rows: Row[]): Row[] => rows;
+  const pipe = (next: (rows: Row[]) => Row[]) => {
+    const prev = shape;
+    shape = (rows) => next(prev(rows));
+    return builder;
+  };
+  const builder = {
+    gt: (k: string, v: number) => pipe((rows) => rows.filter((r) => Number(r[k]) > v)),
+    order: (k: string) => pipe((rows) => [...rows].sort((a, b) => Number(a[k]) - Number(b[k]))),
+    limit: (n: number) => pipe((rows) => rows.slice(0, n)),
+    then: <R, E = never>(
+      resolve: (v: Result<unknown>) => R | PromiseLike<R>,
+      reject?: (e: unknown) => E | PromiseLike<E>,
+    ) =>
+      rpc(name, params)
+        .then((r): Result<unknown> => (Array.isArray(r.data) ? ok(shape(r.data as Row[])) : r))
+        .then(resolve, reject),
+  };
+  return builder;
+}
+
 /** Mini query builder pour `from(table).select().eq().order().maybeSingle()`. */
 function from(table: string) {
   const filters: Array<[string, unknown]> = [];
@@ -462,5 +486,5 @@ const storage = {
 };
 
 export function createMockSupabase(): SupabaseClient {
-  return { auth, rpc, from, storage } as unknown as SupabaseClient;
+  return { auth, rpc: rpcQuery, from, storage } as unknown as SupabaseClient;
 }

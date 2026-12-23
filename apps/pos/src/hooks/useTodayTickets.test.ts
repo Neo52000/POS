@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
-vi.mock('@/lib/supabase', () => ({ rpc: vi.fn(), supabase: {} }));
+vi.mock('@/lib/supabase', () => ({ supabase: {} }));
 
 import { formatEurCents } from '@pos/core';
 import { closedDays, groupPayments, paymentSummary, type TicketPayment } from './useTodayTickets';

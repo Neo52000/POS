@@ -65,12 +65,7 @@ Deno.serve(async (req) => {
     const input = parsed.data;
     const db = serviceClient();
 
-    let full;
-    try {
-      full = await loadTransactionFull(db, input.transaction_id);
-    } catch {
-      throw new ApiError('NOT_FOUND', 'Transaction introuvable');
-    }
+    const full = await loadTransactionFull(db, input.transaction_id);
     const ticket = buildTicketPayload(full);
 
     // Personne de passage : en-tête de facture relu en base (lien vente → contact).

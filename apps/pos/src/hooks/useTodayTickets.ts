@@ -2,7 +2,8 @@ import { useQuery } from '@tanstack/react-query';
 import { PAYMENT_METHOD_LABELS, isPaymentMethod } from '@pos/core';
 import { formatEurCents } from '@/lib/format';
 import { businessDate } from '@/lib/format';
-import { rpc, supabase } from '@/lib/supabase';
+import { fetchDayTickets } from '@/lib/dayTickets';
+import { supabase } from '@/lib/supabase';
 import { fetchTicketPayments } from '@/lib/ticketPayments';
 import type { TicketPayment } from '@/lib/ticketPayments';
 import { useSessionStore } from '@/stores/sessionStore';
@@ -105,13 +106,7 @@ export function useDayTickets(date: string) {
   return useQuery({
     queryKey: [...TODAY_TICKETS_KEY, registerId, date],
     queryFn: async () => {
-      const rows = await rpc<PosTransaction[] | null>('pos_today_transactions', {
-        p_register_id: registerId,
-        p_date: date,
-      });
-      const tickets = (rows ?? [])
-        .slice()
-        .sort((a, b) => (b.ticket_number ?? 0) - (a.ticket_number ?? 0));
+      const tickets = await fetchDayTickets(registerId ?? '', date);
       // Moyens de règlement (pos_payments, lecture autorisée à la caisse) : une erreur n'empêche
       // pas d'afficher les tickets, la colonne reste vide.
       let byTicket = new Map<string, TicketPayment[]>();

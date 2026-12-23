@@ -3,7 +3,7 @@
 ## Prérequis
 
 - Node ≥ 20, pnpm 10 (`corepack enable`), Deno 2 (`npm i -g deno`) pour les Edge Functions.
-- Deux projets Supabase : `Pos` (base fiscale, lié au dépôt GitHub `Neo52000/POS`, branche de production `main`) et `ma-papeterie` (`mgojmkzovqgpipybelrr`, données métier). Accès via le dashboard, la CLI (`supabase link`) ou le connecteur MCP.
+- Deux projets Supabase : `Pos` (base fiscale, lié au dépôt GitHub `Neo52000/POS`, branche par défaut `claude/pos-nf525-papeterie-lkcvsl`, pas de `main`) et `ma-papeterie` (`mgojmkzovqgpipybelrr`, données métier). Accès via le dashboard, la CLI (`supabase link`) ou le connecteur MCP.
 
 ## Commandes
 
@@ -33,7 +33,7 @@
 
 ## Migrations
 
-1. **Projet Pos** : `supabase/migrations/`. Appliquées automatiquement par l'intégration GitHub Supabase à chaque fusion dans `main` (branche de production). **Règle de nommage** : quand une migration est appliquée via le connecteur MCP (`apply_migration`), Supabase enregistre une version = horodatage d'application ; le fichier du dépôt doit porter **exactement cette version** (`SELECT version, name FROM supabase_migrations.schema_migrations`) sinon `supabase db push` refuse l'historique. Toutes les migrations sont idempotentes.
+1. **Projet Pos** : `supabase/migrations/`. Une fusion ne les applique pas : lancer ensuite le workflow manuel `deploy-supabase.yml`, qui applique les migrations en attente puis déploie les Edge Functions. **Règle de nommage** : quand une migration est appliquée via le connecteur MCP (`apply_migration`), Supabase enregistre une version = horodatage d'application ; le fichier du dépôt doit porter **exactement cette version** (`SELECT version, name FROM supabase_migrations.schema_migrations`) sinon `supabase db push` refuse l'historique. Toutes les migrations sont idempotentes.
 2. Le cron (`…_pos_cron_vault.sql`) lit l'URL des fonctions et la clé service dans **Vault** (`ALTER DATABASE … SET` est interdit sur Supabase). À faire une fois par l'admin dans le SQL Editor de Pos :
    `SELECT vault.create_secret('<service_role_key du projet Pos>', 'pos_service_role_key');`
    Tant que ce secret manque, `pos_cron_call` journalise un NOTICE et n'appelle rien.

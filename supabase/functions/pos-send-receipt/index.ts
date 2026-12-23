@@ -37,12 +37,7 @@ Deno.serve(async (req) => {
     }
     const input = parsed.data;
 
-    let full;
-    try {
-      full = await loadTransactionFull(auth.db, input.transaction_id);
-    } catch {
-      throw new ApiError('NOT_FOUND', 'Transaction introuvable');
-    }
+    const full = await loadTransactionFull(auth.db, input.transaction_id);
     const ticket = buildTicketPayload(full);
 
     if (input.channel === 'email' && input.document === 'invoice') {
