@@ -44,6 +44,11 @@ interface CustomerState {
   attach: (account: PosCustomer) => Promise<void>;
   /** Attache une personne de passage (fiche « Client passage » + contact). */
   attachPassage: (contact: PassageContact) => Promise<void>;
+  /**
+   * Reprend le client d'un panier restauré (brouillon, ticket en attente) sans nouvelle
+   * résolution : les lignes gardent leurs prix, les réponses en cours sont ignorées.
+   */
+  adopt: (account: PosCustomer | null, passageContact: PassageContactRef | null) => void;
   /** Détache le client et restaure les prix publics. */
   detach: () => void;
   /** Résout le tarif d'une ligne (appelé à chaque ajout/changement de quantité). */
@@ -63,6 +68,8 @@ async function resolvePrices(
 /** Dernière requête émise par ligne : une réponse plus ancienne est ignorée. */
 const lineSeq = new Map<string, number>();
 let seqCounter = 0;
+/** Dernier `attach` / `detach` : les réponses des attachements précédents sont ignorées. */
+let attachSeq = 0;
 
 export const useCustomerStore = create<CustomerState>()(
   persist(
@@ -76,20 +83,39 @@ export const useCustomerStore = create<CustomerState>()(
       error: null,
 
       attach: async (account) => {
+        const seq = ++attachSeq;
+        // Autre client : ses tarifs négociés ne doivent pas rester si la résolution échoue.
+        if (get().account?.id !== account.id) {
+          set({ pricing: {} });
+          useCartStore.getState().restorePublicPrices();
+        }
         set({ account, passageContact: null, quotes: [], error: null, resolving: true });
-        const cart = useCartStore.getState();
-        const lines = cart.lines
-          .filter((l) => l.product_id && !l.price_tier_title)
-          .map((l) => ({ product_id: l.product_id as string, qty: l.qty }));
+        const lines = useCartStore
+          .getState()
+          .lines.filter((l) => l.product_id && !l.price_tier_title)
+          .map((l) => ({ key: l.key, product_id: l.product_id as string, qty: l.qty }));
         try {
-          const results = await resolvePrices(account.id, lines);
-          // Le client a pu être détaché pendant l'appel.
-          if (get().account?.id !== account.id) return;
+          const results = await resolvePrices(
+            account.id,
+            lines.map(({ product_id, qty }) => ({ product_id, qty })),
+          );
+          // Le client a pu être détaché ou remplacé pendant l'appel.
+          if (seq !== attachSeq) return;
           const pricing: Record<string, ResolvedPrice> = {};
           for (const r of results) pricing[r.product_id] = r;
           set({ pricing, resolving: false });
-          useCartStore.getState().applyPricing(pricing);
+          const cart = useCartStore.getState();
+          for (const line of lines) {
+            // Quantité modifiée entre-temps : `resolveLine` a demandé le tarif à jour.
+            if (cart.lines.find((l) => l.key === line.key)?.qty !== line.qty) continue;
+            // Le tarif dépend de la quantité (paliers) : une réponse par ligne.
+            const r =
+              results.find((x) => x.product_id === line.product_id && Number(x.qty) === line.qty) ??
+              pricing[line.product_id];
+            if (r) cart.applyPricing({ [line.product_id]: r }, line.key);
+          }
         } catch (e) {
+          if (seq !== attachSeq) return;
           set({
             resolving: false,
             error: e instanceof Error ? e.message : 'Tarifs pro indisponibles',
@@ -106,7 +132,14 @@ export const useCustomerStore = create<CustomerState>()(
         await pending;
       },
 
+      adopt: (account, passageContact) => {
+        attachSeq++;
+        lineSeq.clear();
+        set({ account, passageContact, pricing: {}, quotes: [], resolving: false, error: null });
+      },
+
       detach: () => {
+        attachSeq++;
         lineSeq.clear();
         set({
           account: null,
@@ -136,6 +169,7 @@ export const useCustomerStore = create<CustomerState>()(
           useCartStore.getState().applyPricing({ [productId]: r }, lineKey);
           return r;
         } catch (e) {
+          if (get().account?.id !== account.id || lineSeq.get(lineKey) !== seq) return null;
           set({ error: e instanceof Error ? e.message : 'Tarif pro indisponible' });
           return null;
         } finally {
