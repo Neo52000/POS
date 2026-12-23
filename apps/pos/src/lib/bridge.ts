@@ -82,6 +82,7 @@ export function createBridgeClient(getConfig: () => BridgeConfig): BridgeClient 
     if (init.body !== undefined) headers['Content-Type'] = 'application/json';
     if (init.auth !== false) headers['X-Bridge-Token'] = getConfig().token;
     let res: Response;
+    let text: string;
     try {
       res = await fetch(`${base()}${path}`, {
         method: init.method ?? (init.body !== undefined ? 'POST' : 'GET'),
@@ -89,17 +90,17 @@ export function createBridgeClient(getConfig: () => BridgeConfig): BridgeClient 
         body: init.body !== undefined ? JSON.stringify(init.body) : undefined,
         signal: controller.signal,
       });
+      text = await res.text();
     } catch (e) {
-      clearTimeout(timer);
       const aborted = e instanceof DOMException && e.name === 'AbortError';
       throw new BridgeError(
         aborted ? 'Pont TPE : délai dépassé' : 'Pont TPE injoignable',
         undefined,
         e,
       );
+    } finally {
+      clearTimeout(timer);
     }
-    clearTimeout(timer);
-    const text = await res.text();
     let body: unknown = null;
     try {
       body = text ? JSON.parse(text) : null;
@@ -162,6 +163,8 @@ export function createBridgeClient(getConfig: () => BridgeConfig): BridgeClient 
       }
     };
     ws.onclose = () => {
+      // Fermeture tardive d'un socket déjà remplacé.
+      if (socket !== ws) return;
       socket = null;
       if (!closedByUs) scheduleReconnect();
     };
