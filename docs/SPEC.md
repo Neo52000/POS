@@ -509,10 +509,15 @@ l'imprimante. Mise en service : `docs/IMPRIMANTE-STAR-MPOP.md`.
   `signature_failed` au JET à la première tentative, aucune tentative consommée ensuite :
   `pos-sign-pending` rejoue jusqu'à configuration. `pos-closings-sync` ignore la caisse et la
   liste dans `not_configured`.
+- Fiskaly injoignable (`FiskalyUnavailableError` : réseau, délai dépassé, HTTP 401, 408, 429, 502,
+  503, 504) : même règle, aucune tentative consommée après la première. Une panne longue ne passe
+  donc jamais un ticket en `failed`. Les autres erreurs (rejet du ticket, 403, 500, réponse sans
+  signature) sont comptées : `failed` à la 50ᵉ, puis la caisse passe au ticket suivant.
 - Défense en base : `pos_mark_signature(…, 'signed', …)` sur une caisse `live` avec une signature
   simulée (`pos_signature_is_mock` : record `mock-…`, payload `mock: true` ou `mode: 'mock'`) →
   `FISKALY_MOCK_FOR_LIVE_REGISTER`, ticket inchangé.
-- Tests : `scripts/fiskaly/config.test.ts` (Vitest), `scripts/sql-tests/pos/13_fiskaly_live_guard.sql`.
+- Tests : `scripts/fiskaly/config.test.ts`, `scripts/fiskaly/unavailable.test.ts` (Vitest),
+  `scripts/sql-tests/pos/13_fiskaly_live_guard.sql`.
 
 ### 14.2 Clôture Z journalière garantie (lot 2)
 
