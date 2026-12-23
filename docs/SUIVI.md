@@ -10,19 +10,19 @@ pont 0.2.2 sur le PC comptoir et le valider sur le vrai TPE.
 
 ## Où on en est
 
-| Élément                  | État                                                                                |
-| ------------------------ | ----------------------------------------------------------------------------------- |
-| Branche par défaut       | `claude/pos-nf525-papeterie-lkcvsl`, commit `734e0bd` (il n'y a pas de `main`)      |
-| Branche de travail       | `claude/keen-turing-b15cw3`                                                         |
-| PR #49 (fiabilité)       | fusionnée, `162fe81`                                                                |
-| PR #50 (déploiement TPE) | fusionnée, `00b764d`                                                                |
-| PR #51 (suivi)           | fusionnée, `404531a`                                                                |
-| PR #52 (points connus)   | fusionnée, `734e0bd`                                                                |
-| Panne Fiskaly longue     | corrigée sur la branche de travail, PR à fusionner puis à déployer                  |
-| Caisse (Netlify)         | `734e0bd` publié en production le 23/12/2026 à 09:49 UTC                            |
-| Edge Functions (Pos)     | 18 redéployées depuis `734e0bd` par `deploy-supabase.yml` le 23/12/2026 à 10:00 UTC |
-| Base Pos                 | à jour, `20261223100000_pos_pending_signatures_fair` comprise                       |
-| Pont TPE                 | paquet 0.2.2 prêt, **installation sur le PC comptoir non confirmée**                |
+| Élément                  | État                                                                                               |
+| ------------------------ | -------------------------------------------------------------------------------------------------- |
+| Branche par défaut       | `claude/pos-nf525-papeterie-lkcvsl`, commit `59adbb0` (il n'y a pas de `main`)                     |
+| Branche de travail       | `claude/keen-turing-b15cw3`                                                                        |
+| PR #49 (fiabilité)       | fusionnée, `162fe81`                                                                               |
+| PR #50 (déploiement TPE) | fusionnée, `00b764d`                                                                               |
+| PR #51 (suivi)           | fusionnée, `404531a`                                                                               |
+| PR #52 (points connus)   | fusionnée, `734e0bd`                                                                               |
+| PR #53 (panne Fiskaly)   | fusionnée, `59adbb0`                                                                               |
+| Caisse (Netlify)         | `59adbb0` publié en production le 23/12/2026 à 13:22 UTC                                           |
+| Edge Functions (Pos)     | à jour sur `59adbb0`, `deploy-supabase.yml` le 23/12/2026 à 13:22 UTC : 5 modifiées, 13 inchangées |
+| Base Pos                 | à jour, `20261223100000_pos_pending_signatures_fair` comprise                                      |
+| Pont TPE                 | paquet 0.2.2 prêt, **installation sur le PC comptoir non confirmée**                               |
 
 ## Fait
 
@@ -55,7 +55,7 @@ pont 0.2.2 sur le PC comptoir et le valider sur le vrai TPE.
   panne donne `INTERNAL`.
 - `ci.yml` et docs : vraie branche par défaut, migrations par `deploy-supabase.yml`.
 
-**Panne Fiskaly longue (branche de travail)**
+**PR #53 (panne Fiskaly longue)**
 
 - Fiskaly injoignable (réseau, délai dépassé, HTTP 401, 408, 429, 502, 503, 504) : le ticket reste en
   attente sans consommer ses 50 tentatives. Il est signé au premier passage de `pos-sign-pending`
@@ -88,7 +88,8 @@ pont 0.2.2 sur le PC comptoir et le valider sur le vrai TPE.
 | e2e en local                                             | PR #52    | 30 réussis, 3 ignorés (captures)        |
 | Test SQL 22, PostgreSQL 16 local                         | PR #52    | réussi, échoue avec l'ancienne fonction |
 | CI (`ci`, `e2e`, Semgrep)                                | `734e0bd` | réussi                                  |
-| Panne Fiskaly : tests unitaires, scripts 60              | branche   | réussis, 8 échouent avec l'ancien code  |
+| Panne Fiskaly : tests unitaires, scripts 60              | PR #53    | réussis, 8 échouent avec l'ancien code  |
+| CI (`ci`, `e2e`, Semgrep)                                | `59adbb0` | réussi                                  |
 
 Un échec isolé de `sale.spec.ts:171` (touche Échap sur la feuille de paiement) a été vu une fois
 pendant la PR #49. Non reproduit en 88 répétitions, cause inconnue.
@@ -101,8 +102,7 @@ README du pont, appel en production des Edge Functions modifiées.
 Essais selon `docs/BASCULE.md` : jamais de ticket d'essai sur `CHAUMONT-01`, ses tables sont
 immuables. Utiliser `TEST-01`.
 
-0. [ ] Fusionner la PR « panne Fiskaly », puis lancer `deploy-supabase.yml` : la correction est dans
-       les Edge Functions, sans migration.
+0. [x] Fusionner la PR #53, puis lancer `deploy-supabase.yml` : fait le 23/12/2026, sans migration.
 1. [ ] PC comptoir, caisse à l'arrêt : installer le pont 0.2.2 avec `windows-install.ps1`. Attendu :
        `Pont TPE 0.2.2 en service.`
 2. [ ] Chaque caisse : cliquer sur « Mettre à jour » dans le bandeau de nouvelle version.
