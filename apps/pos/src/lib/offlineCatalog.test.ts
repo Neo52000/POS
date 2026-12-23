@@ -38,7 +38,11 @@ function row(id: number, name: string, extra: Partial<CatalogPageRow> = {}): Cat
 }
 
 /** Serveur simulé : pagination par id (`p_after_id`), filtre `p_since` comme `pos_catalog_page`. */
-function server(rows: CatalogPageRow[]): {
+function server(
+  rows: CatalogPageRow[],
+  /** Plafond du serveur (`max_rows` PostgREST), appliqué même si la page demandée est plus grande. */
+  maxRows = Infinity,
+): {
   fetchPage: CatalogPageFetcher;
   calls: CatalogPageRequest[];
 } {
@@ -49,7 +53,7 @@ function server(rows: CatalogPageRow[]): {
       .filter((r) => (req.after_id ? r.id > req.after_id : true))
       .filter((r) => (req.since ? r.updated_at > req.since : r.pos_visible))
       .sort((a, b) => a.id.localeCompare(b.id))
-      .slice(0, req.limit);
+      .slice(0, Math.min(req.limit, maxRows));
   };
   return { fetchPage, calls };
 }
@@ -104,6 +108,40 @@ describe('offlineCatalog', () => {
     expect(await db.products.count()).toBe(4);
     expect((await db.products.get(r1.id))?.data.price_ttc_cents).toBe(999);
     expect(await db.products.get(r3.id)).toBeUndefined();
+  });
+
+  it('serveur plafonné : synchro complète et delta lisent toutes les pages', async () => {
+    const rows = BASE.map((r) => ({ ...r }));
+    const { fetchPage } = server(rows, 1);
+    expect(await syncCatalog({ fetchPage })).toMatchObject({ mode: 'full', upserted: 4 });
+    expect(await db.products.count()).toBe(4);
+    for (const r of rows.slice(0, 4)) {
+      r.price_ttc_cents = 777;
+      r.updated_at = '2026-09-20T10:00:00.000Z';
+    }
+    expect(await syncCatalog({ fetchPage })).toMatchObject({ mode: 'delta', upserted: 4 });
+    const prices = (await db.products.toArray()).map((p) => p.data.price_ttc_cents);
+    expect(prices).toEqual([777, 777, 777, 777]);
+  });
+
+  it('delta coupé en route : rien n’est écrit, la synchro suivante reprend tout', async () => {
+    const rows = BASE.map((r) => ({ ...r }));
+    const { fetchPage } = server(rows, 1);
+    await syncCatalog({ fetchPage });
+    for (const r of rows.slice(0, 4)) {
+      r.price_ttc_cents = 777;
+      r.updated_at = '2026-09-20T10:00:00.000Z';
+    }
+    const cut = await syncCatalog({
+      fetchPage: async (req) => {
+        if (req.after_id) throw new Error('Failed to fetch');
+        return fetchPage(req);
+      },
+    });
+    expect(cut.error).toMatch(/Failed to fetch/);
+    expect(await syncCatalog({ fetchPage })).toMatchObject({ mode: 'delta', upserted: 4 });
+    const prices = (await db.products.toArray()).map((p) => p.data.price_ttc_cents);
+    expect(prices).toEqual([777, 777, 777, 777]);
   });
 
   it('synchro complète : les produits disparus du serveur sont retirés', async () => {

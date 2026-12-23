@@ -6,7 +6,9 @@ import type { CatalogPageRow, PosProduct, PriceTier } from '@/types/pos';
 /**
  * Catalogue local (Dexie `products`) pour la vente hors ligne (lot 4).
  * - Synchro complète si la table est vide ou si la dernière complète date de plus de 7 jours
- *   (pages de 5000, pagination par id) ; les produits absents sont retirés.
+ *   (pages de 5000 demandées, pagination par id) ; les produits absents sont retirés. PostgREST
+ *   peut rendre des pages plus courtes que demandé (plafond `max_rows`, 1000 par défaut) : seule
+ *   une page vide marque la fin.
  * - Synchro delta toutes les 30 min : `p_since` = plus grand `updated_at` local ; les lignes
  *   `pos_visible = false` sont supprimées.
  */
@@ -123,10 +125,10 @@ async function putRows(rows: LocalProduct[]): Promise<void> {
     const existing = await db.products.where('ean').anyOf(eans).toArray();
     for (const p of existing) if (p.ean) owners.set(p.ean, p.id);
   }
-  const batchIds = new Set(rows.map((r) => r.id));
+  const batchEan = new Map(rows.map((r) => [r.id, r.ean]));
   // Les produits du lot qui changent d'EAN libèrent le leur.
   for (const [ean, id] of owners) {
-    if (batchIds.has(id) && !rows.some((r) => r.id === id && r.ean === ean)) owners.delete(ean);
+    if (batchEan.has(id) && batchEan.get(id) !== ean) owners.delete(ean);
   }
   const seen = new Map<string, string>();
   for (const r of rows) {
@@ -137,7 +139,7 @@ async function putRows(rows: LocalProduct[]): Promise<void> {
   }
   await db.transaction('rw', db.products, async () => {
     // Libère d'abord les EAN des produits du lot pour éviter les conflits d'index transitoires.
-    const ids = [...batchIds];
+    const ids = rows.map((r) => r.id);
     await db.products
       .where('id')
       .anyOf(ids)
@@ -166,7 +168,7 @@ async function fullSync(
     for (const r of visible) seen.add(r.id);
     upserted += visible.length;
     const last = page[page.length - 1];
-    if (page.length < pageSize || !last) break;
+    if (!last || last.id === after) break;
     after = last.id;
   }
   const ids = await db.products.toCollection().primaryKeys();
@@ -181,24 +183,30 @@ async function deltaSync(
 ): Promise<Omit<CatalogSyncResult, 'error'>> {
   const newest = await db.products.orderBy('updated_at').last();
   const since = newest?.updated_at ?? null;
+  // Tout lire avant d'écrire : le repère du delta est le plus grand `updated_at` local. Écrire
+  // page par page ferait avancer ce repère avant la fin, et une coupure laisserait les produits
+  // des pages suivantes avec leur ancien prix jusqu'à la prochaine synchro complète.
+  const rows: CatalogPageRow[] = [];
   let after: string | null = null;
-  let upserted = 0;
-  let deleted = 0;
   for (;;) {
     const page = await fetchPage({ after_id: after, limit: pageSize, since });
-    const removed = page.filter((r) => r.pos_visible === false).map((r) => r.id);
-    const visible = page.filter((r) => r.pos_visible !== false);
-    if (removed.length) {
-      const existing = await db.products.bulkGet(removed);
-      deleted += existing.filter(Boolean).length;
-      await db.products.bulkDelete(removed);
-    }
-    await putRows(visible.map(toLocal));
-    upserted += visible.length;
+    for (const r of page) rows.push(r);
     const last = page[page.length - 1];
-    if (page.length < pageSize || !last) break;
+    if (!last || last.id === after) break;
     after = last.id;
   }
+  const removed = rows.filter((r) => r.pos_visible === false).map((r) => r.id);
+  const visible = rows.filter((r) => r.pos_visible !== false).map(toLocal);
+  let deleted = 0;
+  await db.transaction('rw', db.products, async () => {
+    if (removed.length) {
+      const existing = await db.products.bulkGet(removed);
+      deleted = existing.filter(Boolean).length;
+      await db.products.bulkDelete(removed);
+    }
+    await putRows(visible);
+  });
+  const upserted = visible.length;
   return { mode: 'delta', upserted, deleted };
 }
 

@@ -362,6 +362,7 @@ async function rpc(name: string, params: Record<string, unknown> = {}): Promise<
 function from(table: string) {
   const filters: Array<[string, unknown]> = [];
   const inFilters: Array<[string, unknown[]]> = [];
+  const gtFilters: Array<[string, string]> = [];
   let single = false;
   let limitN: number | null = null;
 
@@ -395,6 +396,11 @@ function from(table: string) {
     else return fail(`table mock inconnue : ${table}`);
     for (const [k, v] of filters) rows = rows.filter((r) => r[k] === v);
     for (const [k, vs] of inFilters) rows = rows.filter((r) => vs.includes(r[k]));
+    // Lecture par curseur (`gt(k).order(k).limit(n)`) : l'ordre compte, contrairement aux autres.
+    for (const [k, v] of gtFilters)
+      rows = rows
+        .filter((r) => String(r[k]) > v)
+        .sort((a, b) => (String(a[k]) < String(b[k]) ? -1 : 1));
     if (limitN != null) rows = rows.slice(0, limitN);
     if (single) return ok(rows[0] ?? null);
     return ok(rows);
@@ -408,6 +414,10 @@ function from(table: string) {
     },
     in: (k: string, vs: unknown[]) => {
       inFilters.push([k, vs]);
+      return builder;
+    },
+    gt: (k: string, v: string) => {
+      gtFilters.push([k, v]);
       return builder;
     },
     order: () => builder,
