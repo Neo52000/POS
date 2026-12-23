@@ -5,7 +5,13 @@ import type { BridgeContext } from './context.js';
 export interface HealthResponse {
   ok: boolean;
   version: string;
-  tpe: { host: string; port: number; reachable: boolean };
+  tpe: {
+    host: string;
+    port: number;
+    reachable: boolean;
+    /** Durée maximale d'un paiement côté pont : la PWA attend au moins ce délai. */
+    timeout_ms: number;
+  };
   printer: {
     type: PrinterType;
     reachable: boolean;
@@ -26,7 +32,12 @@ export function registerHealthRoutes(app: FastifyInstance, ctx: BridgeContext): 
     return {
       ok: true,
       version: ctx.version,
-      tpe: { host: ctx.tpeEndpoint.host, port: ctx.tpeEndpoint.port, reachable: tpeReachable },
+      tpe: {
+        host: ctx.tpeEndpoint.host,
+        port: ctx.tpeEndpoint.port,
+        reachable: tpeReachable,
+        timeout_ms: ctx.config.tpe.connectTimeoutMs + ctx.config.tpe.timeoutMs,
+      },
       printer: {
         type: ctx.printer.type,
         reachable: printerReachable,

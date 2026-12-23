@@ -83,6 +83,9 @@ façon **tous** les champs reçus dans `tpe_raw` : ils sont stockés tels quels 
 Il n'envoie **pas** de trame d'annulation au TPE : une annulation comptable d'une transaction
 acceptée est un nouveau `POST /payment` avec `kind:'credit'` (ou, à confirmer, `CD=2`).
 
+`GET /payment/:txn_id` (0.2.2) rend l'état d'un paiement : `pending`, `done` avec son résultat, ou
+404 `TXN_UNKNOWN`. La caisse s'en sert si la réponse de `/payment` s'est perdue.
+
 Après un `timeout`, la caisse doit **vérifier sur le TPE** (ticket commerçant) avant de
 ré-encaisser : la transaction a pu aboutir côté banque sans que la réponse n'arrive.
 
@@ -134,8 +137,8 @@ Le tout peut être répété sans TPE avec `tpe.simulate: true` (simulateur int�
 - **Un paiement à la fois** et une seule caisse (`CA=01`).
 - Pas de TLS entre le pont et le TPE (protocole en clair sur le LAN boutique, comme prévu par
   Caisse-AP) ; le LAN doit rester privé. Le TLS du §9 ne concerne que PWA ↔ pont.
-- Le pont ne conserve **aucun état** : en cas de redémarrage pendant un paiement, la réponse est
-  perdue (la caisse traite alors comme un `timeout` : vérification manuelle sur le TPE).
+- Le pont n'écrit **aucun état sur disque** : seuls les 50 derniers résultats restent en mémoire. En
+  cas de redémarrage pendant un paiement, la réponse est perdue (la caisse traite alors comme un `timeout` : vérification manuelle sur le TPE).
 - `/payment/cancel` n'interrompt pas la saisie côté TPE, il libère seulement la caisse.
 - Pas de gestion des tickets client/commerçant renvoyés par le TPE (certaines versions AP
   peuvent transmettre un ticket à imprimer par la caisse) : ignoré pour l'instant.

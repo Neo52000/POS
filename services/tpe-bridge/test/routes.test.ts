@@ -72,7 +72,12 @@ describe('authentification', () => {
     expect(res.json()).toEqual({
       ok: true,
       version: '0.1.0-test',
-      tpe: { host: sim.host, port: sim.port, reachable: true },
+      tpe: {
+        host: sim.host,
+        port: sim.port,
+        reachable: true,
+        timeout_ms: server.ctx.config.tpe.connectTimeoutMs + server.ctx.config.tpe.timeoutMs,
+      },
       printer: { type: 'none', reachable: true, command_set: 'escpos', width: 42 },
       simulate: true,
       busy: false,
@@ -149,6 +154,26 @@ describe('/payment', () => {
     const done = messages.find((m) => m.type === 'payment' && m.phase === 'done');
     expect((done?.result as { status: string }).status).toBe('approved');
     expect(messages.every((m) => m.type !== 'payment' || m.txn_id === 'txn-1')).toBe(true);
+  });
+
+  it('GET /payment/:txn_id : pending puis done, 404 si inconnu, jeton exigé', async () => {
+    const lookup = (id: string, headers: Record<string, string> = auth) =>
+      server.app.inject({ method: 'GET', url: `/payment/${id}`, headers });
+    expect((await lookup('jamais-vu')).statusCode).toBe(404);
+    expect((await lookup('jamais-vu')).json().error.code).toBe('TXN_UNKNOWN');
+    expect((await lookup('txn-1', {})).statusCode).toBe(401);
+
+    const running = server.app.inject({
+      method: 'POST',
+      url: '/payment',
+      headers: auth,
+      payload: { txn_id: 'txn-lookup', amount_cents: 1003, kind: 'debit' },
+    });
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    expect((await lookup('txn-lookup')).json()).toEqual({ state: 'pending' });
+    const paid = (await running).json();
+    expect(paid.status).toBe('approved');
+    expect((await lookup('txn-lookup')).json()).toEqual({ state: 'done', result: paid });
   });
 
   it('refus (AF=11) → HTTP 200 status declined', async () => {

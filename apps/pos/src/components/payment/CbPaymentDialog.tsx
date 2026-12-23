@@ -32,6 +32,7 @@ export interface CbPaymentDialogProps {
 const PHASE_LABEL: Record<TpePhase, string> = {
   idle: 'Prêt',
   connecting: 'Connexion au TPE…',
+  verifying: 'Vérification du résultat auprès du pont…',
   sent: 'Montant envoyé au TPE',
   waiting: 'En attente de la carte…',
   done: 'Terminé',
@@ -56,7 +57,21 @@ export function CbPaymentDialog({
   const [manual, setManual] = useState(false);
   const [reason, setReason] = useState('');
   const [cancelling, setCancelling] = useState(false);
+  const [cancelFailed, setCancelFailed] = useState(false);
+  /** Issue incertaine : le caissier atteste avoir vérifié que le TPE n'a rien débité. */
+  const [notDebited, setNotDebited] = useState(false);
   const kind = amountCents < 0 ? 'credit' : 'debit';
+
+  const start = (): void => {
+    setManual(false);
+    setNotDebited(false);
+    setCancelFailed(false);
+    void tpe.pay(amountCents, kind).then((result) => {
+      if (result.status !== 'approved') return;
+      onApproved({ amount_cents: amountCents, manual_fallback: false, tpe_response: result });
+      onOpenChange(false);
+    });
+  };
 
   useEffect(() => {
     if (!open) {
@@ -64,26 +79,13 @@ export function CbPaymentDialog({
       setManual(false);
       setReason('');
       setCancelling(false);
+      setNotDebited(false);
+      setCancelFailed(false);
       return;
     }
-    void tpe.pay(amountCents, kind).then((result) => {
-      if (result.status === 'approved') {
-        onApproved({ amount_cents: amountCents, manual_fallback: false, tpe_response: result });
-        onOpenChange(false);
-      }
-    });
+    start();
     // pay/reset sont stables ; on ne relance qu'à l'ouverture.
   }, [open]);
-
-  const retry = (): void => {
-    setManual(false);
-    void tpe.pay(amountCents, kind).then((result) => {
-      if (result.status === 'approved') {
-        onApproved({ amount_cents: amountCents, manual_fallback: false, tpe_response: result });
-        onOpenChange(false);
-      }
-    });
-  };
 
   const confirmManual = (): void => {
     const r = reason.trim();
@@ -108,22 +110,28 @@ export function CbPaymentDialog({
 
   const cancel = async (): Promise<void> => {
     setCancelling(true);
-    await tpe.cancel();
+    const cancelled = await tpe.cancel();
     setCancelling(false);
-    onOpenChange(false);
+    // Annulation refusée ou pont muet : le débit a pu aboutir, on attend l'issue réelle.
+    if (cancelled) onOpenChange(false);
+    else setCancelFailed(true);
   };
 
   const inProgress = tpe.phase !== 'idle' && tpe.phase !== 'done';
   const failed = tpe.phase === 'done' && tpe.result && tpe.result.status !== 'approved';
+  const mustVerify = !!failed && tpe.uncertain && !notDebited;
   const canFallback =
     failed && (tpe.result?.status === 'timeout' || tpe.result?.status === 'error');
 
   return (
-    <Dialog open={open} onOpenChange={(o) => !o && !inProgress && onOpenChange(false)}>
+    <Dialog
+      open={open}
+      onOpenChange={(o) => !o && !inProgress && !mustVerify && onOpenChange(false)}
+    >
       <DialogContent
         hideClose
         className="max-w-md"
-        onEscapeKeyDown={(e) => inProgress && e.preventDefault()}
+        onEscapeKeyDown={(e) => (inProgress || mustVerify) && e.preventDefault()}
       >
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
@@ -140,6 +148,11 @@ export function CbPaymentDialog({
           <div className="flex flex-col items-center gap-3 py-2" data-testid="cb-progress">
             <Loader2 className="h-10 w-10 animate-spin text-accent" />
             <p className="text-lg">{PHASE_LABEL[tpe.phase]}</p>
+            {cancelFailed && (
+              <p className="text-center text-sm text-warning">
+                Annulation non confirmée par le pont. Attente du résultat du TPE…
+              </p>
+            )}
             <ol className="flex gap-2 text-xs text-muted">
               {(['connecting', 'sent', 'waiting'] as const).map((p) => (
                 <li key={p} className={tpe.phase === p ? 'text-accent' : ''}>
@@ -176,11 +189,41 @@ export function CbPaymentDialog({
                 )}
               </div>
             </div>
+            {tpe.uncertain && (
+              <div className="flex flex-col gap-2 rounded-lg border border-warning p-3">
+                <p className="text-sm text-warning">
+                  Le client a peut-être été débité. Vérifiez l’écran et le ticket du TPE avant de
+                  continuer.
+                </p>
+                <label className="flex min-h-touch items-center gap-3 text-sm">
+                  <input
+                    type="checkbox"
+                    className="h-6 w-6 shrink-0"
+                    checked={notDebited}
+                    onChange={(e) => setNotDebited(e.target.checked)}
+                    data-testid="cb-not-debited"
+                  />
+                  J’ai vérifié : le TPE n’a accepté aucun paiement
+                </label>
+              </div>
+            )}
             <div className="flex flex-wrap justify-end gap-2">
-              <Button variant="secondary" size="touch" onClick={() => onOpenChange(false)}>
+              <Button
+                variant="secondary"
+                size="touch"
+                onClick={() => onOpenChange(false)}
+                disabled={mustVerify}
+                data-testid="cb-close"
+              >
                 Fermer
               </Button>
-              <Button variant="secondary" size="touch" onClick={retry}>
+              <Button
+                variant="secondary"
+                size="touch"
+                onClick={start}
+                disabled={mustVerify}
+                data-testid="cb-retry"
+              >
                 Réessayer
               </Button>
               {canFallback && (

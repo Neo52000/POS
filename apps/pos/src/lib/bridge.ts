@@ -6,7 +6,8 @@ import { useSettingsStore } from '@/stores/settingsStore';
 export interface BridgeHealth {
   ok: boolean;
   version: string;
-  tpe: { host?: string; port?: number; reachable: boolean };
+  /** `timeout_ms` : durée maximale d'un paiement côté pont (pont ≥ 0.2.2). */
+  tpe: { host?: string; port?: number; reachable: boolean; timeout_ms?: number };
   /** `command_set` / `width` : pont ≥ 0.2 (Star mPOP 58 mm = 32 colonnes). */
   printer: { type: string; reachable: boolean; command_set?: 'escpos' | 'star'; width?: number };
   simulate: boolean;
@@ -49,9 +50,15 @@ export class BridgeError extends Error {
   }
 }
 
+/** Suivi d'un paiement (`GET /payment/:txn_id`, pont ≥ 0.2.2). */
+export type BridgePaymentLookup =
+  { state: 'pending' } | { state: 'done'; result: BridgePaymentResult };
+
 export interface BridgeClient {
   health(): Promise<BridgeHealth>;
   pay(req: BridgePaymentRequest): Promise<BridgePaymentResult>;
+  /** État d'un paiement déjà lancé ; `null` : inconnu du pont, ou pont antérieur à 0.2.2. */
+  paymentStatus(txnId: string): Promise<BridgePaymentLookup | null>;
   cancelPayment(txnId: string): Promise<{ ok: boolean }>;
   print(ticket: TicketPayload): Promise<{ ok: boolean }>;
   /** Lecture X / clôtures Z (SPEC §13), `POST /print/report`. */
@@ -66,11 +73,29 @@ export interface BridgeConfig {
   token: string;
 }
 
-const PAYMENT_TIMEOUT_MS = 120_000;
+/**
+ * Attente d'un paiement : toujours plus longue que celle du pont, sinon la caisse abandonne
+ * alors que le client peut encore être débité. Le pont annonce sa durée dans `/health` ; à défaut
+ * (pont < 0.2.2), on prend le maximum que sa configuration autorise (600 s + 60 s de connexion).
+ */
+export const BRIDGE_MAX_PAYMENT_MS = 660_000;
+export const PAYMENT_MARGIN_MS = 15_000;
 const DEFAULT_TIMEOUT_MS = 8_000;
+
+/** Le pont répond `{ error: { code, message } }`. */
+function errorMessage(body: unknown): string | null {
+  if (!body || typeof body !== 'object' || !('error' in body)) return null;
+  const { error } = body as { error: unknown };
+  if (typeof error === 'string') return error;
+  if (error && typeof error === 'object' && 'message' in error)
+    return String((error as { message: unknown }).message);
+  return null;
+}
 
 export function createBridgeClient(getConfig: () => BridgeConfig): BridgeClient {
   const base = (): string => getConfig().url.replace(/\/+$/, '');
+
+  let bridgePaymentMs: number | null = null;
 
   async function request<T>(
     path: string,
@@ -111,10 +136,7 @@ export function createBridgeClient(getConfig: () => BridgeConfig): BridgeClient 
       // 409 sur /payment = { status: 'busy' } : renvoyé tel quel à l'appelant.
       if (res.status === 409 && body && typeof body === 'object' && 'status' in body)
         return body as T;
-      const msg =
-        body && typeof body === 'object' && 'error' in body
-          ? String((body as { error: unknown }).error)
-          : `Pont TPE : HTTP ${res.status}`;
+      const msg = errorMessage(body) ?? `Pont TPE : HTTP ${res.status}`;
       throw new BridgeError(
         res.status === 401 ? 'Pont TPE : jeton invalide' : msg,
         res.status,
@@ -193,9 +215,27 @@ export function createBridgeClient(getConfig: () => BridgeConfig): BridgeClient 
   }
 
   return {
-    health: () => request<BridgeHealth>('/health', { auth: false, timeoutMs: 4000 }),
+    health: async () => {
+      const health = await request<BridgeHealth>('/health', { auth: false, timeoutMs: 4000 });
+      const ms = health?.tpe?.timeout_ms;
+      bridgePaymentMs = typeof ms === 'number' && ms > 0 ? ms : null;
+      return health;
+    },
     pay: (req) =>
-      request<BridgePaymentResult>('/payment', { body: req, timeoutMs: PAYMENT_TIMEOUT_MS }),
+      request<BridgePaymentResult>('/payment', {
+        body: req,
+        timeoutMs: (bridgePaymentMs ?? BRIDGE_MAX_PAYMENT_MS) + PAYMENT_MARGIN_MS,
+      }),
+    paymentStatus: async (txnId) => {
+      try {
+        return await request<BridgePaymentLookup>(`/payment/${encodeURIComponent(txnId)}`, {
+          timeoutMs: 4000,
+        });
+      } catch (e) {
+        if (e instanceof BridgeError && e.status === 404) return null;
+        throw e;
+      }
+    },
     cancelPayment: (txn_id) => request<{ ok: boolean }>('/payment/cancel', { body: { txn_id } }),
     print: (ticket) => request<{ ok: boolean }>('/print', { body: ticket, timeoutMs: 15_000 }),
     printReport: (report) =>

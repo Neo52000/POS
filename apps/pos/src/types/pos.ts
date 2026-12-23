@@ -395,6 +395,7 @@ export type PosEventType =
   | 'offline_exit'
   | 'offline_replay_failed'
   | 'offline_sale_abandoned'
+  | 'deposit_abandoned'
   | 'training_mode_start'
   | 'training_mode_end'
   | 'training_sale'

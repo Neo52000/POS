@@ -49,3 +49,38 @@ test('acompte CB sur devis puis solde : acompte imputé, reste en CB', async ({ 
   await expect(preview).toContainText('Acomptes');
   await expect(preview).toContainText('20,00');
 });
+
+test('réponse perdue : acompte repris après rechargement, compté une seule fois', async ({
+  page,
+}) => {
+  await page.getByTestId('customer-button').click();
+  await page.getByTestId('customer-search-input').fill('Mairie');
+  await page.getByTestId('customer-result').first().click();
+  await page.getByTestId('quotes-button').click();
+  await page.getByTestId('quote-deposit').first().click();
+  await page.getByTestId('deposit-method-cash').click();
+  await page.getByTestId('deposit-amount').fill('20');
+  await page.evaluate(() => localStorage.setItem('pos.mock.loseDepositResponse', '1'));
+  await page.getByTestId('deposit-submit').click();
+  await expect(page.getByTestId('deposit-error')).toContainText('peut-être enregistrée');
+
+  // Fermeture puis réouverture : l'opération en suspens est imposée, pas une saisie neuve.
+  await page.getByRole('button', { name: 'Reprendre plus tard' }).click();
+  await page.getByTestId('quote-deposit').first().click();
+  await expect(page.getByTestId('deposit-resumed')).toBeVisible();
+  await expect(page.getByTestId('deposit-amount')).toBeDisabled();
+  await expect(page.getByTestId('deposit-submit')).toHaveCount(0);
+
+  // Rechargement : le bandeau permet de terminer avec la même clé.
+  await page.reload();
+  await page.getByTestId('pending-deposit-resume').click();
+  await page.getByTestId('deposit-retry').click();
+  await expect(page.getByTestId('deposit-done')).toBeVisible();
+  await page.getByTestId('deposit-close').click();
+  await expect(page.getByTestId('pending-deposit-banner')).toHaveCount(0);
+
+  // Le client est resté rattaché au panier.
+  await page.getByTestId('quotes-button').click();
+  await expect(page.getByTestId('quote-deposit-available').first()).toContainText('20,00');
+  await expect(page.getByTestId('deposit-refund')).toHaveCount(1);
+});

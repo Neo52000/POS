@@ -29,6 +29,17 @@ export function registerPaymentRoutes(app: FastifyInstance, ctx: BridgeContext):
     }
   });
 
+  // Lecture seule : ne relance jamais de débit.
+  app.get<{ Params: { txn_id: string } }>('/payment/:txn_id', async (request, reply) => {
+    const found = ctx.payments.lookup(request.params.txn_id);
+    if (found.state === 'unknown') {
+      return reply
+        .code(404)
+        .send(errorBody('TXN_UNKNOWN', 'Transaction inconnue du pont (ou pont redémarré depuis)'));
+    }
+    return reply.code(200).send(found);
+  });
+
   app.post('/payment/cancel', async (request, reply) => {
     const parsed = PaymentCancelBodySchema.safeParse(request.body);
     if (!parsed.success) {
