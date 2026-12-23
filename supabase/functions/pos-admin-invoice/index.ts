@@ -20,7 +20,7 @@ import {
   invoiceTitle,
   passageNameOf,
 } from '../_shared/invoiceHtml.ts';
-import { mapapClient } from '../_shared/mapapeterie.ts';
+import { passageBillingFor } from '../_shared/passageContact.ts';
 import { ApiError, errorResponse, handleOptions, json, readJson } from '../_shared/http.ts';
 import { loadTransactionFull } from '../_shared/signing.ts';
 import { serviceClient } from '../_shared/supabase.ts';
@@ -74,18 +74,7 @@ Deno.serve(async (req) => {
     const ticket = buildTicketPayload(full);
 
     // Personne de passage : en-tête de facture relu en base (lien vente → contact).
-    let billing: Record<string, string> | null = null;
-    const { data: link } = await db
-      .from('pos_transaction_passage_contacts')
-      .select('passage_contact_id')
-      .eq('transaction_id', input.transaction_id)
-      .maybeSingle();
-    if (link) {
-      const { data } = await mapapClient().rpc('pos_passage_billing_get', {
-        p_contact_id: link.passage_contact_id,
-      });
-      billing = (data as Record<string, string> | null) ?? null;
-    }
+    const billing = await passageBillingFor(db, input.transaction_id);
     const party = invoicePartyFor(ticket, billing, passageNameOf(ticket));
     const title = invoiceTitle(ticket) === 'AVOIR' ? 'Avoir' : 'Facture';
     const html = buildInvoiceHtml(ticket, party);

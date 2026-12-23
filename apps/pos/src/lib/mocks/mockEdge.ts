@@ -41,7 +41,7 @@ import {
   mockDepositRefund,
   mockRecordApplications,
 } from './mockDeposits';
-import { assertMockOnline } from './mockNetwork';
+import { assertMockOnline, maybeLoseDepositResponse } from './mockNetwork';
 import { mockSave, mockState } from './mockStore';
 
 /**
@@ -687,11 +687,15 @@ export function createMockEdge(): EdgeClient {
     },
     async depositRecord(input) {
       assertMockOnline();
-      return mockDepositRecord(input);
+      const r = mockDepositRecord(input);
+      maybeLoseDepositResponse();
+      return r;
     },
     async depositRefund(input) {
       assertMockOnline();
-      return mockDepositRefund(input);
+      const r = mockDepositRefund(input);
+      maybeLoseDepositResponse();
+      return r;
     },
     async customerDocuments(accountId, passageContactId) {
       assertMockOnline();

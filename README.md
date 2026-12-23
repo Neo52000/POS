@@ -10,6 +10,7 @@ Caisse NF525 (PWA + pont TPE + Supabase + Fiskaly SIGN FR) pour la boutique Ma P
 
 ```bash
 pnpm install
+pnpm --filter @pos/core build   # requis avant tests, typecheck et dev
 pnpm test && pnpm typecheck && pnpm lint
 pnpm dev:tpe-sim   # simulateur de TPE (TCP 8888)
 pnpm dev:bridge    # pont TPE (HTTP 8787)

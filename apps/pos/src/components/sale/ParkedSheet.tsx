@@ -11,6 +11,7 @@ import {
 } from '@/components/ui/sheet';
 import { formatEurCents } from '@/lib/format';
 import { MAX_PARKED, useParkedStore } from '@/stores/parkedStore';
+import { useCustomerStore } from '@/stores/customerStore';
 import type { ParkedCart } from '@/stores/parkedStore';
 
 export interface ParkedSheetProps {
@@ -28,6 +29,8 @@ function timeOf(iso: string): string {
 export function ParkedSheet({ open, onOpenChange, currentLines }: ParkedSheetProps) {
   const parked = useParkedStore((s) => s.parked);
   const recall = useParkedStore((s) => s.recall);
+  // Le rappel met le panier courant en attente avec ses prix : attendre la fin du calcul des tarifs.
+  const pricingBusy = useCustomerStore((s) => s.resolving || s.pendingLines > 0);
   const discard = useParkedStore((s) => s.discard);
   const [toDiscard, setToDiscard] = useState<ParkedCart | null>(null);
 
@@ -81,6 +84,7 @@ export function ParkedSheet({ open, onOpenChange, currentLines }: ParkedSheetPro
               </Button>
               <Button
                 size="touch"
+                disabled={currentLines > 0 && pricingBusy}
                 onClick={() => {
                   if (recall(p.id)) onOpenChange(false);
                 }}

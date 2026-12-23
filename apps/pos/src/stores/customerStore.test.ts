@@ -174,6 +174,93 @@ describe('customerStore.attach', () => {
     // Pas de nouvelle résolution pour une ligne à prix forcé.
     expect(edge.resolvePrices).toHaveBeenCalledTimes(1);
   });
+
+  it('client changé pendant l’appel : l’échec du premier est ignoré', async () => {
+    useCartStore.getState().addProduct(BIC);
+    let failFirst: (e: Error) => void = () => undefined;
+    let releaseSecond: (v: ResolvedPrice[]) => void = () => undefined;
+    vi.mocked(edge.resolvePrices)
+      .mockImplementationOnce(() => new Promise((_, r) => (failFirst = r)))
+      .mockImplementationOnce(() => new Promise((r) => (releaseSecond = r)));
+    const first = useCustomerStore.getState().attach(MAIRIE);
+    const second = useCustomerStore.getState().attach({ ...MAIRIE, id: 'autre' });
+    failFirst(new Error('NETWORK'));
+    await first;
+    // Le tarif du second client n'est pas encore connu : l'encaissement reste bloqué.
+    expect(useCustomerStore.getState().resolving).toBe(true);
+    expect(useCustomerStore.getState().error).toBeNull();
+    releaseSecond([resolved(BIC.id, 90, 'rule-b')]);
+    await second;
+    expect(useCartStore.getState().lines[0]?.unit_price_ttc_cents).toBe(90);
+  });
+
+  it('échec tarifaire du nouveau client : les tarifs du précédent sont retirés', async () => {
+    useCartStore.getState().addProduct(BIC);
+    vi.mocked(edge.resolvePrices)
+      .mockResolvedValueOnce([resolved(BIC.id, 108, 'rule-mairie')])
+      .mockRejectedValueOnce(new Error('NETWORK'));
+    await useCustomerStore.getState().attach(MAIRIE);
+    await useCustomerStore.getState().attach({ ...MAIRIE, id: 'autre' });
+    expect(useCartStore.getState().lines[0]?.unit_price_ttc_cents).toBe(120);
+    expect(useCartStore.getState().lines[0]?.pricing_rule_id).toBeNull();
+    expect(useCustomerStore.getState().pricing).toEqual({});
+  });
+
+  it('attach ne remplace pas le tarif d’une quantité modifiée entre-temps', async () => {
+    const line = useCartStore.getState().addProduct(BIC);
+    let releaseAttach: (v: ResolvedPrice[]) => void = () => undefined;
+    vi.mocked(edge.resolvePrices)
+      .mockImplementationOnce(() => new Promise((r) => (releaseAttach = r)))
+      .mockResolvedValueOnce([resolved(BIC.id, 96, 'rule-qty-10', 10)]);
+    const pending = useCustomerStore.getState().attach(MAIRIE);
+    useCartStore.getState().setQty(line.key, 10);
+    await vi.waitFor(() => expect(useCartStore.getState().lines[0]?.unit_price_ttc_cents).toBe(96));
+    releaseAttach([resolved(BIC.id, 108, 'rule-qty-1', 1)]);
+    await pending;
+    expect(useCartStore.getState().lines[0]?.unit_price_ttc_cents).toBe(96);
+  });
+
+  it('même produit sur deux lignes : chaque quantité garde son palier', async () => {
+    const a = useCartStore.getState().addProduct(BIC);
+    useCartStore.setState({
+      lines: [a, { ...a, key: 'autre-ligne', line_no: 2, qty: 10, discount_percent: 5 }],
+    });
+    vi.mocked(edge.resolvePrices).mockResolvedValueOnce([
+      resolved(BIC.id, 108, 'rule-qty-1', 1),
+      resolved(BIC.id, 96, 'rule-qty-10', 10),
+    ]);
+    await useCustomerStore.getState().attach(MAIRIE);
+    expect(useCartStore.getState().lines.map((l) => l.unit_price_ttc_cents)).toEqual([108, 96]);
+  });
+
+  it('échec d’une résolution de ligne après détachement : pas d’erreur affichée', async () => {
+    await useCustomerStore.getState().attach(MAIRIE);
+    let fail: (e: Error) => void = () => undefined;
+    vi.mocked(edge.resolvePrices).mockImplementationOnce(() => new Promise((_, r) => (fail = r)));
+    useCartStore.getState().addProduct(BIC);
+    useCustomerStore.getState().detach();
+    fail(new Error('NETWORK'));
+    await vi.waitFor(() => expect(useCustomerStore.getState().pendingLines).toBe(0));
+    expect(useCustomerStore.getState().error).toBeNull();
+  });
+});
+
+describe('customerStore — panier restauré', () => {
+  it('adopt : une résolution encore en cours ne touche ni les prix ni le client repris', async () => {
+    useCartStore.setState({ lines: [], quote_id: null });
+    useCartStore.getState().addProduct(BIC);
+    let answer: (r: ResolvedPrice[]) => void = () => undefined;
+    vi.mocked(edge.resolvePrices).mockReset();
+    vi.mocked(edge.resolvePrices).mockReturnValueOnce(new Promise((ok) => (answer = ok)));
+    const pending = useCustomerStore.getState().attach(MAIRIE);
+    useCustomerStore.getState().adopt(null, null);
+    expect(useCustomerStore.getState().resolving).toBe(false);
+    answer([resolved(BIC.id, 90, 'Remise mairie')]);
+    await pending;
+    expect(useCustomerStore.getState().account).toBeNull();
+    expect(useCustomerStore.getState().pricing).toEqual({});
+    expect(useCartStore.getState().lines[0]?.unit_price_ttc_cents).toBe(120);
+  });
 });
 
 describe('customerStore — personne de passage', () => {

@@ -5,6 +5,7 @@ import { uuidv4 } from '@/lib/uuid';
 import { selectTotals, useCartStore } from '@/stores/cartStore';
 import type { CartLine } from '@/stores/cartStore';
 import { useCustomerStore } from '@/stores/customerStore';
+import type { PassageContactRef } from '@/stores/customerStore';
 import type { PosCustomer } from '@/types/pos';
 
 export const MAX_PARKED = 10;
@@ -20,6 +21,8 @@ export interface ParkedCart {
   /** Remise globale du panier (%), 0 si aucune. Absente des tickets mis en attente avant son ajout. */
   global_discount_percent?: number;
   account: PosCustomer | null;
+  /** Personne rattachée au compte de passage. Absente des tickets mis en attente avant son ajout. */
+  passage_contact?: PassageContactRef | null;
   total_ttc_cents: number;
 }
 
@@ -35,6 +38,7 @@ interface ParkedState {
 
 function snapshotCurrent(): ParkedCart | null {
   const cart = useCartStore.getState();
+  const customer = useCustomerStore.getState();
   if (cart.lines.length === 0) return null;
   return {
     id: uuidv4(),
@@ -43,7 +47,8 @@ function snapshotCurrent(): ParkedCart | null {
     quote_id: cart.quote_id,
     order_id: cart.order_id,
     global_discount_percent: cart.global_discount_percent,
-    account: useCustomerStore.getState().account,
+    account: customer.account,
+    passage_contact: customer.passageContact,
     total_ttc_cents: selectTotals(cart).total_ttc_cents,
   };
 }
@@ -92,7 +97,7 @@ export const useParkedStore = create<ParkedState>()(
         }
         resetCurrent();
         // Les lignes gardent leurs prix (y compris tarifs pro) : pas de nouvelle résolution.
-        useCustomerStore.setState({ account: target.account, pricing: {}, error: null });
+        useCustomerStore.getState().adopt(target.account, target.passage_contact ?? null);
         useCartStore
           .getState()
           .restore(

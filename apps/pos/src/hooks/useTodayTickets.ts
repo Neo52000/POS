@@ -3,13 +3,14 @@ import { PAYMENT_METHOD_LABELS, isPaymentMethod } from '@pos/core';
 import { formatEurCents } from '@/lib/format';
 import { businessDate } from '@/lib/format';
 import { rpc, supabase } from '@/lib/supabase';
+import { fetchTicketPayments } from '@/lib/ticketPayments';
+import type { TicketPayment } from '@/lib/ticketPayments';
 import { useSessionStore } from '@/stores/sessionStore';
-import type { PosClosing, PosPayment, PosTransaction } from '@/types/pos';
+import type { PosClosing, PosTransaction } from '@/types/pos';
 
 export const TODAY_TICKETS_KEY = ['transactions', 'today'] as const;
 
-/** Règlement d'un ticket (moyen + montant), pour la liste du jour. */
-export type TicketPayment = Pick<PosPayment, 'transaction_id' | 'method' | 'amount_cents'>;
+export type { TicketPayment };
 
 /** Ticket du jour avec ses règlements (vide si la lecture des paiements échoue). */
 export type TodayTicket = PosTransaction & { payments: TicketPayment[] };
@@ -114,15 +115,10 @@ export function useDayTickets(date: string) {
       // Moyens de règlement (pos_payments, lecture autorisée à la caisse) : une erreur n'empêche
       // pas d'afficher les tickets, la colonne reste vide.
       let byTicket = new Map<string, TicketPayment[]>();
-      if (tickets.length > 0) {
-        const { data, error } = await supabase
-          .from('pos_payments')
-          .select('transaction_id, method, amount_cents')
-          .in(
-            'transaction_id',
-            tickets.map((t) => t.id),
-          );
-        if (!error) byTicket = groupPayments((data ?? []) as TicketPayment[]);
+      try {
+        byTicket = groupPayments(await fetchTicketPayments(tickets.map((t) => t.id)));
+      } catch (e) {
+        console.warn('[tickets] règlements illisibles', e);
       }
       return tickets.map<TodayTicket>((t) => ({ ...t, payments: byTicket.get(t.id) ?? [] }));
     },

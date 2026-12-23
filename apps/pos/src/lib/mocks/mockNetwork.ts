@@ -36,3 +36,12 @@ export function assertMockOnline(): void {
   if (isMockOffline())
     throw new ApiError('NETWORK', 'TypeError: Failed to fetch (mock hors ligne)');
 }
+
+/** Le prochain acompte est enregistré mais sa réponse est perdue (une seule fois). */
+export const MOCK_LOSE_DEPOSIT_KEY = 'pos.mock.loseDepositResponse';
+
+export function maybeLoseDepositResponse(): void {
+  if (localStorage.getItem(MOCK_LOSE_DEPOSIT_KEY) !== '1') return;
+  localStorage.removeItem(MOCK_LOSE_DEPOSIT_KEY);
+  throw new ApiError('NETWORK', 'TypeError: Failed to fetch (mock réponse perdue)');
+}

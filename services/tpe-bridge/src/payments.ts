@@ -24,7 +24,15 @@ export class PaymentBusyError extends Error {
   }
 }
 
+/** Suivi d'un paiement par `txn_id`, pour une caisse qui a perdu la réponse de `POST /payment`. */
+export type PaymentLookup =
+  { state: 'pending' } | { state: 'done'; result: PaymentResult } | { state: 'unknown' };
+
+/** Résultats gardés en mémoire vive (jamais sur disque) ; les plus anciens sont évincés. */
+export const RECENT_RESULTS_MAX = 50;
+
 export class PaymentService {
+  private readonly recent = new Map<string, PaymentResult>();
   private active: { info: ActivePayment; controller: AbortController } | null = null;
 
   constructor(
@@ -57,6 +65,7 @@ export class PaymentService {
         },
         controller.signal,
       );
+      this.remember(txn_id, result);
       this.events.broadcast({ type: 'payment', txn_id, phase: 'done', result });
       const level = result.status === 'approved' || result.status === 'declined' ? 'info' : 'warn';
       this.logger?.[level](
@@ -73,6 +82,23 @@ export class PaymentService {
       return result;
     } finally {
       this.active = null;
+    }
+  }
+
+  /** État d'un paiement récent. `unknown` : jamais vu, évincé, ou pont redémarré depuis. */
+  lookup(txn_id: string): PaymentLookup {
+    if (this.active?.info.txn_id === txn_id) return { state: 'pending' };
+    const result = this.recent.get(txn_id);
+    return result ? { state: 'done', result } : { state: 'unknown' };
+  }
+
+  private remember(txn_id: string, result: PaymentResult): void {
+    this.recent.delete(txn_id);
+    this.recent.set(txn_id, result);
+    while (this.recent.size > RECENT_RESULTS_MAX) {
+      const oldest = this.recent.keys().next().value;
+      if (oldest === undefined) break;
+      this.recent.delete(oldest);
     }
   }
 

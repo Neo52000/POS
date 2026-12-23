@@ -12,6 +12,7 @@ import { z } from 'npm:zod@3';
 import { requirePosAdmin } from '../_shared/auth.ts';
 import { ApiError, errorResponse, handleOptions, json, readJson } from '../_shared/http.ts';
 import { mapapClient } from '../_shared/mapapeterie.ts';
+import { fetchAll } from '../_shared/paging.ts';
 
 const Schema = z.object({
   /** Date de l'inventaire (jour calendaire), imprimée sur le document. */
@@ -36,23 +37,29 @@ Deno.serve(async (req) => {
       throw new ApiError('VALIDATION', 'Date d’inventaire invalide');
     }
 
-    const { data: lot, error: lotError } = await auth.db
-      .from('pos_inventory_lines')
-      .select('product_id, label, ean, counted, stock_seen, updated_at')
-      .eq('deleted', false);
-    if (lotError) throw new ApiError('DB_ERROR', `pos_inventory_lines: ${lotError.message}`);
-    const counted = lot ?? [];
+    const counted = await fetchAll('pos_inventory_lines', (from, to) =>
+      auth.db
+        .from('pos_inventory_lines')
+        .select('product_id, label, ean, counted, stock_seen, updated_at')
+        .eq('deleted', false)
+        .order('product_id')
+        .range(from, to),
+    );
 
-    const { data: products, error } = await mapapClient().rpc('pos_inventory_valuation_base', {
-      p_product_ids: counted.map((l) => l.product_id),
-    });
-    if (error) throw new ApiError('DB_ERROR', `pos_inventory_valuation_base: ${error.message}`);
+    const productIds = counted.map((l) => l.product_id);
+    const mapap = mapapClient();
+    const products = await fetchAll('pos_inventory_valuation_base', (from, to) =>
+      mapap
+        .rpc('pos_inventory_valuation_base', { p_product_ids: productIds })
+        .order('product_id')
+        .range(from, to),
+    );
 
     return json(200, {
       as_of: parsed.data.as_of,
       generated_at: new Date().toISOString(),
       counted,
-      products: products ?? [],
+      products,
     });
   } catch (e) {
     return errorResponse(e);

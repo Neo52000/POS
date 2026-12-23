@@ -237,6 +237,15 @@ export function SalePage() {
 
   const park = useCallback(() => {
     if (useCartStore.getState().lines.length === 0) return;
+    // Un ticket rappelé garde ses prix : les tarifs pro doivent être posés avant la mise en attente.
+    if (pricingBusy) {
+      toast({
+        title: 'Tarifs pro en cours de calcul',
+        description: 'Réessayez dans un instant.',
+        variant: 'warning',
+      });
+      return;
+    }
     if (useParkedStore.getState().park()) {
       toast({ title: 'Ticket mis en attente', variant: 'success', durationMs: 2000 });
     } else {
@@ -246,7 +255,7 @@ export function SalePage() {
         variant: 'warning',
       });
     }
-  }, [toast]);
+  }, [pricingBusy, toast]);
 
   const checkout = useCallback(() => {
     if (useCartStore.getState().lines.length === 0 || pricingBusy) return;
@@ -263,12 +272,7 @@ export function SalePage() {
         draft.global_discount_percent ?? 0,
         draft.order_id ?? null,
       );
-    useCustomerStore.setState({
-      account: draft.account,
-      passageContact: draft.passage_contact ?? null,
-      pricing: {},
-      error: null,
-    });
+    useCustomerStore.getState().adopt(draft.account, draft.passage_contact ?? null);
     setPaying(true);
   };
 

@@ -133,6 +133,7 @@ export async function callEdge<T>(
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   let res: Response;
+  let text: string;
   try {
     res = await fetch(`${env.supabaseUrl}/functions/v1/${name}`, {
       method: 'POST',
@@ -144,18 +145,20 @@ export async function callEdge<T>(
       body: JSON.stringify(body),
       signal: controller.signal,
     });
+    // Corps lu sous le même délai : une coupure ici est aussi un résultat inconnu (NETWORK).
+    text = await res.text();
   } catch (e) {
-    clearTimeout(timer);
     const aborted = e instanceof DOMException && e.name === 'AbortError';
     throw new ApiError(aborted ? 'TIMEOUT' : 'NETWORK', undefined, e);
+  } finally {
+    clearTimeout(timer);
   }
-  clearTimeout(timer);
-  const text = await res.text();
   let json: unknown = null;
   try {
-    json = text ? JSON.parse(text) : null;
-  } catch {
-    json = null;
+    json = JSON.parse(text);
+  } catch (e) {
+    // Succès illisible (réponse tronquée, portail captif) : résultat inconnu, à rejouer.
+    if (res.ok) throw new ApiError('NETWORK', undefined, e);
   }
   if (!res.ok) {
     const err = (json as { error?: { code?: string; message?: string; details?: unknown } } | null)
