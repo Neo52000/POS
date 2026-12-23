@@ -5,6 +5,7 @@ import {
   type FiskalyRegister,
   type TransactionForSigning,
 } from './fiskaly/index.ts';
+import { ApiError } from './http.ts';
 import { ticketCode } from './ticket.ts';
 
 // deno-lint-ignore no-explicit-any
@@ -16,11 +17,17 @@ export interface SignOutcome {
   error?: string;
 }
 
-/** Charge la transaction complète via la RPC `pos_transaction_full` (service role). */
+/**
+ * Charge la transaction complète via la RPC `pos_transaction_full` (service role).
+ * `NOT_FOUND` seulement si le ticket n'existe pas (la RPC lève `TRANSACTION_NOT_FOUND`). Une panne
+ * reste une `Error` simple, donc `INTERNAL` : elle ne doit pas passer pour un ticket absent.
+ */
 export async function loadTransactionFull(db: SupabaseClient, transactionId: string): Promise<Json> {
   const { data, error } = await db.rpc('pos_transaction_full', { p_transaction_id: transactionId });
-  if (error) throw new Error(`pos_transaction_full: ${error.message}`);
-  if (!data) throw new Error(`Transaction introuvable : ${transactionId}`);
+  if (error && error.message !== 'TRANSACTION_NOT_FOUND') {
+    throw new Error(`pos_transaction_full: ${error.message}`);
+  }
+  if (error || !data) throw new ApiError('NOT_FOUND', 'Transaction introuvable');
   return data as Json;
 }
 

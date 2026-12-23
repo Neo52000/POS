@@ -1,7 +1,7 @@
 name: CI
 on:
   push:
-    branches: [main]
+    branches: [claude/pos-nf525-papeterie-lkcvsl]
   pull_request:
 jobs:
   ci:
@@ -54,7 +54,7 @@ jobs:
       - uses: actions/checkout@v4
 
       # Règles communautaires téléchargées depuis semgrep.dev : un secret en dur
-      # dans le code échoue ici avant d'atteindre main.
+      # dans le code échoue ici avant d'atteindre la branche par défaut.
       - name: Secrets en dur (bloquant)
         run: semgrep scan --metrics=off --config=p/secrets --error apps/ services/ packages/ supabase/functions/
 

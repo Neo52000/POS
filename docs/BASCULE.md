@@ -11,7 +11,7 @@ resterait définitivement).
 
 ## J-7 — Plateforme
 
-- [ ] Migrations du projet **Pos** appliquées (fusion dans `main`) :
+- [ ] Migrations du projet **Pos** appliquées (workflow manuel `deploy-supabase.yml`) :
       `select version, name from supabase_migrations.schema_migrations order by version;`
       (lots 1 à 6, dont `…_pos_offline`, `…_pos_closings_tz`, `…_pos_archives`).
 - [ ] Migrations **ma-papeterie** appliquées (dont `pos_set_stock_boutique`) **(P)**.

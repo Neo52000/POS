@@ -95,7 +95,7 @@ version majeure, et les anciens formats restent vérifiables.
   qui l'a saisie) ; chaque archive `software.name/version` dans son manifeste.
 - Le dépôt Git (`Neo52000/POS`, branche par défaut `claude/pos-nf525-papeterie-lkcvsl` depuis le
   27/09/2026, qui a remplacé `main`) est la référence du code ; les migrations SQL sont
-  appliquées par l'intégration GitHub Supabase à la fusion et leur historique est consultable dans
+  appliquées par le workflow manuel `deploy-supabase.yml` et leur historique est consultable dans
   `supabase_migrations.schema_migrations`.
 
 ## 6. Journal des versions
