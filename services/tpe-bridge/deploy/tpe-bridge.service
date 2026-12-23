@@ -2,8 +2,8 @@
 #
 # Installation :
 #   sudo useradd --system --home /opt/tpe-bridge --shell /usr/sbin/nologin tpebridge
-#   sudo mkdir -p /opt/tpe-bridge && sudo cp -r dist package.json bridge.config.json /opt/tpe-bridge/
-#   (voir deploy/README.md pour produire un dossier autonome avec node_modules)
+#   sudo mkdir -p /opt/tpe-bridge && sudo cp -r dist node_modules package.json bridge.config.json /opt/tpe-bridge/
+#   (depuis le dossier autonome produit selon deploy/README.md §1)
 #   sudo chown -R tpebridge:tpebridge /opt/tpe-bridge && sudo chmod 600 /opt/tpe-bridge/bridge.config.json
 #   sudo cp deploy/tpe-bridge.service /etc/systemd/system/
 #   sudo systemctl daemon-reload && sudo systemctl enable --now tpe-bridge
