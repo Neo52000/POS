@@ -1,6 +1,8 @@
 import {
   FISKALY_PATHS,
   FiskalyError,
+  fiskalyHttpError,
+  FiskalyUnavailableError,
   type FiskalyClient,
   type FiskalyClosingRef,
   type FiskalyRegister,
@@ -70,11 +72,11 @@ export class LiveFiskalyClient implements FiskalyClient {
       } catch {
         // corps non JSON conservé brut
       }
-      if (!res.ok) throw new FiskalyError(`Fiskaly ${method} ${path} → ${res.status}`, res.status, parsed);
+      if (!res.ok) throw fiskalyHttpError(`Fiskaly ${method} ${path} → ${res.status}`, res.status, parsed);
       return parsed as T;
     } catch (e) {
       if (e instanceof FiskalyError) throw e;
-      throw new FiskalyError(`Fiskaly ${method} ${path} : ${(e as Error).message}`);
+      throw new FiskalyUnavailableError(`Fiskaly ${method} ${path} : ${(e as Error).message}`);
     } finally {
       clearTimeout(timer);
     }

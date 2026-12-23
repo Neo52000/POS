@@ -96,3 +96,21 @@ export class FiskalyError extends Error {
     super(message);
   }
 }
+
+/**
+ * Fiskaly n'a pas pu traiter la demande, quel que soit le ticket : réseau coupé, délai dépassé,
+ * accès refusé (clés), service saturé ou indisponible.
+ */
+export class FiskalyUnavailableError extends FiskalyError {}
+
+/**
+ * Statuts HTTP d'indisponibilité. 500 et 403 n'y sont pas : ils peuvent venir du contenu d'un
+ * ticket, qui bloquerait alors sa caisse sans fin.
+ */
+const UNAVAILABLE_STATUS = new Set([401, 408, 429, 502, 503, 504]);
+
+export function fiskalyHttpError(message: string, status: number, body: unknown): FiskalyError {
+  return UNAVAILABLE_STATUS.has(status)
+    ? new FiskalyUnavailableError(message, status, body)
+    : new FiskalyError(message, status, body);
+}

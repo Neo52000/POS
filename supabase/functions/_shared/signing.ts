@@ -1,5 +1,6 @@
 import type { SupabaseClient } from 'jsr:@supabase/supabase-js@2';
 import {
+  FiskalyUnavailableError,
   getFiskalyClient,
   isFiskalyNotConfigured,
   type FiskalyRegister,
@@ -118,9 +119,9 @@ export async function signTransaction(db: SupabaseClient, transactionId: string)
   } catch (e) {
     const message = e instanceof Error ? e.message : String(e);
     console.error(`[signing] ${transactionId}: ${message}`);
-    if (isFiskalyNotConfigured(e)) {
-      // Caisse live sans configuration Fiskaly : le ticket reste pending_signature, sans
-      // consommer le quota de tentatives (sinon il passerait `failed` et ne serait plus rejoué).
+    if (isFiskalyNotConfigured(e) || e instanceof FiskalyUnavailableError) {
+      // Fiskaly non configuré (caisse live) ou injoignable : le ticket n'est pas en cause. Il reste
+      // pending_signature, sans consommer le quota de tentatives (sinon il passerait `failed` et ne serait plus rejoué).
       // Une seule trace JET (première tentative) ; pos-sign-pending rejoue à chaque passage.
       if (Number(t.signature_attempts ?? 0) === 0) {
         const { error } = await db.rpc('pos_mark_signature', {
@@ -131,7 +132,7 @@ export async function signTransaction(db: SupabaseClient, transactionId: string)
           p_payload: null,
           p_error: message.slice(0, 500),
         });
-        if (error) console.error(`[signing] pos_mark_signature(not configured) ${transactionId}: ${error.message}`);
+        if (error) console.error(`[signing] pos_mark_signature(fiskaly indisponible) ${transactionId}: ${error.message}`);
       }
       return { transaction_id: transactionId, status: 'pending_signature', error: message };
     }
