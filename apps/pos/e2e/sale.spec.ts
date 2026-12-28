@@ -182,8 +182,11 @@ test('multiplicateur « 3* », raccourcis clavier et confirmation du vidage', as
   // F12 : encaisser ; Échap : retour au panier (aucun paiement saisi).
   await page.keyboard.press('F12');
   await expect(page.getByTestId('payment-sheet')).toBeVisible();
-  await page.keyboard.press('Escape');
-  await expect(page.getByTestId('payment-sheet')).toBeHidden();
+  // Radix n'écoute Échap que quelques images après l'affichage : un appui plus rapide est perdu.
+  await expect(async () => {
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('payment-sheet')).toBeHidden({ timeout: 1000 });
+  }).toPass({ timeout: 10_000 });
 
   // Vider : confirmation obligatoire.
   await page.getByTestId('clear-cart').click();
