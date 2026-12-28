@@ -100,7 +100,7 @@ export const ERROR_MESSAGES: Record<ApiErrorCode, string> = {
   NOTHING_TO_CLOSE: 'Aucune activité avant la fin de cette période : rien à clôturer.',
   DELIVERY_FAILED: 'Envoi du ticket impossible.',
   PAYMENT_NOT_CORRECTABLE:
-    'Ce règlement ne peut pas être corrigé : acompte, carte confirmée par le TPE ou montant nul.',
+    'Ce règlement ne peut pas être corrigé : acompte, carte confirmée par le TPE, montant nul, ou montant en espèces (compté au tiroir).',
 };
 
 /** Message en clair pour l'UI (SPEC §5). */

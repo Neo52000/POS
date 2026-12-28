@@ -2,11 +2,14 @@ import { describe, expect, it } from 'vitest';
 
 import {
   correctionsCashNet,
+  paymentAmountCorrectionRows,
   settlementOperations,
   varianceHints,
+  type PaymentAmountCorrectionRecord,
   type PaymentCorrectionRecord,
   type SettlementPaymentRecord,
 } from './paymentCorrection.js';
+import { formatEurCents } from './money.js';
 import { buildReport, type ReportFigures } from './report.js';
 import { settlementExpected } from './settlementCheck.js';
 
@@ -26,6 +29,22 @@ const pay = (
   change_cents: 0,
   business_at: '2026-12-28T09:00:00.000Z',
   ...patch,
+});
+
+const amt = (
+  payment_id: string,
+  seq: number,
+  from: number,
+  to: number,
+): PaymentAmountCorrectionRecord => ({
+  payment_id,
+  seq,
+  ticket_number: 12,
+  method: 'cb',
+  from_amount_cents: from,
+  to_amount_cents: to,
+  reason: 'Montant erroné tapé sur le TPE',
+  created_at: '2026-12-28T17:05:00.000Z',
 });
 
 const cor = (
@@ -149,5 +168,50 @@ describe('corrections de moyen de paiement', () => {
     expect(out).toContain('Corrections de moyen de paiement|18:05 Ticket n°12');
     expect(out.join()).toContain('vers');
     expect(lines({ ...figures, payment_corrections: null }).join()).not.toContain('orrections');
+  });
+
+  it('applique le dernier montant encaissé et garde celui du ticket', () => {
+    const ops = settlementOperations(
+      [
+        pay('a', { method: 'cb', amount_cents: 1700 }),
+        pay('b', { method: 'cheque', amount_cents: 1000 }),
+      ],
+      [],
+      [],
+      [amt('a', 3, 1900, 1918), amt('a', 1, 1700, 1900)],
+    );
+    expect(ops.find((o) => o.id === 'a')).toMatchObject({
+      amount_cents: 1918,
+      original_amount_cents: 1700,
+      amount_corrected: true,
+      corrected: false,
+      lock: null,
+    });
+    expect(ops.find((o) => o.id === 'b')).toMatchObject({
+      amount_cents: 1000,
+      original_amount_cents: 1000,
+      amount_corrected: false,
+    });
+    expect(settlementExpected(ops).cb.amount_cents).toBe(1918);
+    expect(varianceHints(ops, 'cb', -1918).map((h) => h.operation.id)).toEqual(['a']);
+  });
+
+  it('un montant ramené à celui du ticket n’est plus signalé', () => {
+    const [op] = settlementOperations(
+      [pay('a')],
+      [],
+      [],
+      [amt('a', 1, 1000, 1200), amt('a', 2, 1200, 1000)],
+    );
+    expect(op).toMatchObject({ amount_cents: 1000, amount_corrected: false });
+  });
+
+  it('imprime les corrections de montant et leur écart cumulé', () => {
+    const rows = paymentAmountCorrectionRows([amt('a', 1, 1700, 1918), amt('b', 2, 1000, 900)]);
+    expect(rows).toHaveLength(7);
+    expect(rows[0]?.label).toContain('Ticket n°12');
+    expect(rows[1]?.label).toContain('vers');
+    expect(rows[6]).toMatchObject({ value: formatEurCents(118), bold: true });
+    expect(paymentAmountCorrectionRows([])).toEqual([]);
   });
 });

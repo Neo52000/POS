@@ -1,9 +1,12 @@
 /**
- * Correction du moyen de paiement d'un ticket (0.8.0) : carte encaissée mais « espèces » choisi en
+ * Corrections de règlement. Moyen de paiement (0.8.0) : carte encaissée mais « espèces » choisi en
  * caisse, chèque saisi en carte… Le ticket et son paiement sont immuables : la correction est une
  * écriture additive (`pos_payment_corrections`), motivée et tracée au JET, tant que la session est
  * ouverte. Elle ne touche ni le chiffre d'affaires, ni la TVA : elle déplace un montant d'un moyen
  * à l'autre pour le contrôle carte / chèques et les espèces attendues du tiroir.
+ * Montant encaissé (0.9.0) : montant mal tapé sur le TPE, chèque d'un autre montant. Même principe
+ * (`pos_payment_amount_corrections`) : le ticket garde son montant, le montant réellement encaissé
+ * est tracé à côté et sert au contrôle carte / chèques.
  */
 import { formatEurCents } from './money.js';
 import { formatParisDateTime } from './report.js';
@@ -29,6 +32,23 @@ export interface PaymentCorrectionFigure {
 }
 
 export interface PaymentCorrectionRecord extends PaymentCorrectionFigure {
+  payment_id: string;
+  /** Ordre d'écriture : la dernière correction d'un paiement est en vigueur. */
+  seq: number;
+}
+
+export interface PaymentAmountCorrectionFigure {
+  ticket_number: number | string | null;
+  /** Moyen en vigueur au moment de la correction. */
+  method: string;
+  /** Montants signés (négatifs sur un remboursement). */
+  from_amount_cents: number;
+  to_amount_cents: number;
+  reason: string;
+  created_at: string;
+}
+
+export interface PaymentAmountCorrectionRecord extends PaymentAmountCorrectionFigure {
   payment_id: string;
   /** Ordre d'écriture : la dernière correction d'un paiement est en vigueur. */
   seq: number;
@@ -67,15 +87,20 @@ export interface SettlementOperation {
   at: string;
   /** « Ticket n°123 », « Acompte AC-… ». */
   label: string;
-  /** Montant signé, net du rendu de monnaie. */
+  /** Montant encaissé en vigueur, signé, net du rendu de monnaie. */
   amount_cents: number;
+  /** Montant du ticket, signé, net du rendu de monnaie. */
+  original_amount_cents: number;
   original_method: string;
   method: string;
   reference: string | null;
   tpe_confirmed: boolean;
   manual_fallback: boolean;
+  /** Moyen différent de celui du ticket. */
   corrected: boolean;
-  /** Raison pour laquelle le moyen n'est pas corrigeable, `null` sinon. */
+  /** Montant encaissé différent de celui du ticket. */
+  amount_corrected: boolean;
+  /** Raison pour laquelle le règlement n'est pas corrigeable, `null` sinon. */
   lock: SettlementOperationLock | null;
 }
 
@@ -89,7 +114,7 @@ export function isTpeConfirmed(
 /**
  * Montant net de chaque paiement : le rendu de monnaie s'impute sur les espèces, du plus gros
  * paiement au plus petit (à égalité, par identifiant). Même règle que la fonction SQL
- * `pos_correct_payment_method` : les deux doivent évoluer ensemble.
+ * `pos_payment_current_amount` : les deux doivent évoluer ensemble.
  */
 function netAmounts(payments: readonly SettlementPaymentRecord[]): Map<string, number> {
   const net = new Map(payments.map((p) => [p.id, Number(p.amount_cents)]));
@@ -106,59 +131,76 @@ function netAmounts(payments: readonly SettlementPaymentRecord[]): Map<string, n
   return net;
 }
 
+/** Dernière correction de chaque paiement (`seq` le plus grand). */
+function lastByPayment<T extends { payment_id: string; seq: number }>(
+  corrections: readonly T[],
+): Map<string, T> {
+  const last = new Map<string, T>();
+  for (const c of corrections) {
+    const seen = last.get(c.payment_id);
+    if (!seen || Number(c.seq) > Number(seen.seq)) last.set(c.payment_id, c);
+  }
+  return last;
+}
+
 /** Toutes les opérations d'une session, corrections appliquées, dans l'ordre chronologique. */
 export function settlementOperations(
   payments: readonly SettlementPaymentRecord[],
   corrections: readonly PaymentCorrectionRecord[] = [],
   deposits: readonly SettlementDepositRecord[] = [],
+  amountCorrections: readonly PaymentAmountCorrectionRecord[] = [],
 ): SettlementOperation[] {
   const net = netAmounts(payments);
-  const last = new Map<string, PaymentCorrectionRecord>();
-  for (const c of corrections) {
-    const seen = last.get(c.payment_id);
-    if (!seen || Number(c.seq) > Number(seen.seq)) last.set(c.payment_id, c);
-  }
+  const lastMethod = lastByPayment(corrections);
+  const lastAmount = lastByPayment(amountCorrections);
 
   const out: SettlementOperation[] = payments.map((p) => {
-    const amount = net.get(p.id) ?? Number(p.amount_cents);
-    const c = last.get(p.id);
+    const original = net.get(p.id) ?? Number(p.amount_cents);
+    const a = lastAmount.get(p.id);
+    const amount = a ? Number(a.to_amount_cents) : original;
+    const c = lastMethod.get(p.id);
     const method = c?.to_method ?? p.method;
     const confirmed = isTpeConfirmed(p);
     let lock: SettlementOperationLock | null = null;
     if (p.method === 'deposit') lock = 'deposit';
     else if (confirmed) lock = 'tpe_confirmed';
-    else if (amount === 0) lock = 'zero_amount';
+    else if (original === 0) lock = 'zero_amount';
     return {
       id: p.id,
       source: 'payment',
       at: p.business_at,
       label: `${p.kind === 'refund' ? 'Remboursement' : 'Ticket'} n°${p.ticket_number ?? '-'}`,
       amount_cents: amount,
+      original_amount_cents: original,
       original_method: p.method,
       method,
       reference: (c ? c.reference : p.reference) || null,
       tpe_confirmed: confirmed,
       manual_fallback: p.manual_fallback === true,
       corrected: method !== p.method,
+      amount_corrected: amount !== original,
       lock,
     };
   });
 
   for (const d of deposits) {
     if (d.kind !== 'deposit' && d.kind !== 'refund') continue;
-    const amount = Math.abs(Number(d.amount_cents));
+    const absolute = Math.abs(Number(d.amount_cents));
+    const amount = d.kind === 'refund' ? -absolute : absolute;
     out.push({
       id: d.id,
       source: 'deposit',
       at: d.created_at,
       label: `${d.kind === 'refund' ? 'Remboursement acompte' : 'Acompte'} ${d.deposit_code}`,
-      amount_cents: d.kind === 'refund' ? -amount : amount,
+      amount_cents: amount,
+      original_amount_cents: amount,
       original_method: d.method,
       method: d.method,
       reference: d.reference || null,
       tpe_confirmed: false,
       manual_fallback: false,
       corrected: false,
+      amount_corrected: false,
       lock: 'deposit',
     });
   }
@@ -227,5 +269,29 @@ export function paymentCorrectionRows(
       .join(' · ');
     if (detail) rows.push({ label: `  ${detail}` });
   }
+  return rows;
+}
+
+/** Lignes « Corrections de montant encaissé » d'un rapport X / Z1. */
+export function paymentAmountCorrectionRows(
+  corrections: readonly PaymentAmountCorrectionFigure[],
+): ReportRow[] {
+  const rows: ReportRow[] = [];
+  let net = 0;
+  for (const c of corrections) {
+    const from = Number(c.from_amount_cents);
+    const to = Number(c.to_amount_cents);
+    net += to - from;
+    rows.push({
+      label: `${formatParisDateTime(c.created_at).slice(-5)} Ticket n°${c.ticket_number ?? '-'}`,
+      value: formatEurCents(to - from),
+    });
+    rows.push({
+      label: `  ${methodLabel(c.method)} : ${formatEurCents(from)} vers ${formatEurCents(to)}`,
+    });
+    rows.push({ label: `  ${c.reason}` });
+  }
+  if (rows.length > 0)
+    rows.push({ label: 'Écart avec les tickets', value: formatEurCents(net), bold: true });
   return rows;
 }

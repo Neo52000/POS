@@ -338,7 +338,7 @@ du tiroir (`settlement-check`) ; la PWA les compare à l'attendu de la session.
   `pos_transactions` et `pos_payments` (`useSessionSettlements`), sans écriture ni trace JET.
 - **Z bloqué** tant que les deux montants ne sont pas saisis, ou qu'un écart n'a pas de motif
   (3 caractères au moins). Un écart se corrige d'abord en saisissant le ticket manquant ou en
-  corrigeant un moyen de paiement (§17) ; sur une session périmée (§14.2) le ticket manquant se
+  corrigeant un moyen de paiement ou un montant encaissé (§17) ; sur une session périmée (§14.2) le ticket manquant se
   saisit dans la session suivante, avec un motif au Z. Ce qui manque est listé au-dessus du bouton
   de clôture (`closing-settlement-blocked`) ; sans carte ou sans chèque, saisir 0.
 - Trace : `Contrôle règlements : Carte bancaire caisse … / TPE … (écart …) ; Chèque caisse … /
@@ -682,7 +682,7 @@ partie par le moyen de paiement `deposit` (« Acompte »).
 | Facture A4          | lignes « Acompte versé ACP-… » en négatif puis « Net réglé ce jour » ; facture d'acompte : « Acompte non soumis à TVA — TVA exigible à la livraison »                                                                                                                                                                                                                                                                                                                                                                                           |
 | Pont TPE            | schéma ticket : moyen `deposit` accepté (mise à jour du pont nécessaire pour imprimer un ticket de solde)                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 
-## 17. Détail et correction des règlements carte et chèques (v0.8.0)
+## 17. Détail et correction des règlements carte et chèques (v0.8.0, v0.9.0)
 
 Un ticket saisi avec le mauvais moyen de paiement crée un écart au contrôle de clôture (§12.7) et
 l'écart inverse dans le tiroir. L'opérateur voit les opérations, puis corrige le moyen. La
@@ -697,7 +697,24 @@ correction **s'ajoute** au ticket, elle ne le modifie pas.
 | Espèces attendues | X et Z1 : … + corrections vers les espèces − corrections depuis les espèces (`pos_session_correction_figures`)                                                                                                                                                                                                                     |
 | Rapports X / Z1   | `figures.payment_corrections` ; section « Corrections de moyen de paiement ». `payments_breakdown` garde les moyens d'origine                                                                                                                                                                                                      |
 | PWA, clôture      | par moyen : liste des opérations de la session, ouverte d'office en cas d'écart ; pistes au montant exact de l'écart (autre moyen, moyen erroné, double débit, ticket en attente) ; bouton « Corriger ». Indisponible hors ligne et en mode formation                                                                              |
-| Limites           | un montant erroné tapé sur le TPE et une vente carte sans ticket ne se corrigent pas ainsi : motif au Z, puis ticket manquant dans la session suivante. Un acompte se corrige depuis l'écran Acomptes. La synchronisation vers ma-papeterie (`pos-sales-sync`) envoie les moyens d'origine                                         |
+| Limites           | une vente carte sans ticket ne se corrige pas ainsi : motif au Z, puis ticket manquant dans la session suivante. Un acompte se corrige depuis l'écran Acomptes. La synchronisation vers ma-papeterie (`pos-sales-sync`) envoie les moyens d'origine                                                                                |
+
+### 17.1 Montant encaissé (v0.9.0)
+
+Ticket juste mais montant mal tapé sur le TPE, ou chèque d'un autre montant : le montant réellement
+encaissé est enregistré à côté du ticket. Le ticket garde son montant et le chiffre d'affaires ne
+change pas. Si c'est le ticket qui est faux : remboursement puis nouvelle vente.
+
+| Élément         | Règle                                                                                                                                                                                                                                                                                                                         |
+| --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Table           | `pos_payment_amount_corrections` : `payment_id`, `ticket_number`, `method` (moyen en vigueur), `from_amount_cents`, `to_amount_cents` (≠ 0, même signe), `reason` (1–200 car.), `client_correction_id` unique, `seq` (la dernière fait foi), `event_id` (JET) ; mêmes interdictions et même RLS que `pos_payment_corrections` |
+| Écriture        | `pos_correct_payment_amount(payment, amount_cents, reason, client_correction_id)` : session ouverte, idempotente, JET `payment_amount_correction`                                                                                                                                                                             |
+| Moyens          | carte en saisie manuelle, chèque, bon cadeau, virement                                                                                                                                                                                                                                                                        |
+| Refus           | `VALIDATION`, `SESSION_NOT_OPEN`, `PAYMENT_NOT_CORRECTABLE` (`cash` : compté dans le tiroir ; `tpe_confirmed` ; `deposit` ; `zero_amount`)                                                                                                                                                                                    |
+| Enchaînement    | une correction de moyen déplace le montant en vigueur (`pos_payment_current_amount`), donc le montant corrigé                                                                                                                                                                                                                 |
+| Rapports X / Z1 | `figures.payment_corrections.amounts` et `amount_net_cents` ; section « Corrections de montant encaissé » avec le total « Écart avec les tickets ». Total TTC, TVA et `payments_breakdown` inchangés                                                                                                                          |
+| PWA, clôture    | « Corriger » propose « Moyen de paiement » ou « Montant encaissé » ; sans piste au montant exact, l'écran invite à comparer la liste au ticket de télécollecte                                                                                                                                                                |
 
 Tests : `scripts/sql-tests/pos/23_payment_corrections.sql`,
+`scripts/sql-tests/pos/24_payment_amount_corrections.sql`,
 `packages/core/src/paymentCorrection.test.ts`, `apps/pos/e2e/settlement-check.spec.ts`.

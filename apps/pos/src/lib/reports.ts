@@ -16,6 +16,7 @@ import type {
   PosCashMovement,
   PosClosing,
   PosDeposit,
+  PosPaymentAmountCorrection,
   PosPaymentCorrection,
   PosSession,
   XReportResult,
@@ -66,6 +67,7 @@ export function xReport(x: XReportResult, operatorEmail?: string | null): Report
       ...x.figures,
       payments: normalizePaymentFigures(x.figures.payments),
       payment_corrections: x.figures.payment_corrections?.items ?? null,
+      payment_amount_corrections: x.figures.payment_corrections?.amounts ?? null,
     },
     {
       kind: 'X',
@@ -96,6 +98,8 @@ export function closingReport(
     deposits?: readonly PosDeposit[];
     /** Corrections de moyen de paiement (0.8.0), déjà incluses dans `expected_cash_cents`. */
     corrections?: readonly PosPaymentCorrection[];
+    /** Montants encaissés différents du ticket (0.9.0), hors chiffre d'affaires. */
+    amountCorrections?: readonly PosPaymentAmountCorrection[];
   },
 ): ReportPayload {
   const session = opts.session && opts.session.id === closing.session_id ? opts.session : null;
@@ -145,6 +149,11 @@ export function closingReport(
     ...(deposits ? { deposits } : {}),
     ...(closing.period_type === 'daily' && opts.corrections && opts.corrections.length > 0
       ? { payment_corrections: [...opts.corrections] }
+      : {}),
+    ...(closing.period_type === 'daily' &&
+    opts.amountCorrections &&
+    opts.amountCorrections.length > 0
+      ? { payment_amount_corrections: [...opts.amountCorrections] }
       : {}),
   };
   return buildReport(figures, {

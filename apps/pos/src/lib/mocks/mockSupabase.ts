@@ -7,7 +7,9 @@ import { mockDepositsCashNet, mockSessionDepositFigures } from './mockDeposits';
 import { isMockOffline } from './mockNetwork';
 import {
   mockCorrectPayment,
+  mockCorrectAmount,
   mockCorrectionsCashNet,
+  mockSessionAmountCorrections,
   mockSessionCorrections,
 } from './mockPaymentCorrections';
 import { mockSave, mockState } from './mockStore';
@@ -313,6 +315,14 @@ async function rpc(name: string, params: Record<string, unknown> = {}): Promise<
               reference: c.reference,
               created_at: c.created_at,
             })),
+            amounts: mockSessionAmountCorrections(session.id).map((c) => ({
+              ticket_number: c.ticket_number,
+              method: c.method,
+              from_amount_cents: c.from_amount_cents,
+              to_amount_cents: c.to_amount_cents,
+              reason: c.reason,
+              created_at: c.created_at,
+            })),
           },
           grand_total_perpetual_cents: lastDailyGrandTotal() + f.total_ttc_cents,
         },
@@ -351,6 +361,10 @@ async function rpc(name: string, params: Record<string, unknown> = {}): Promise<
     }
     case 'pos_correct_payment_method': {
       const r = mockCorrectPayment(params);
+      return 'error' in r ? fail(r.error) : ok(r);
+    }
+    case 'pos_correct_payment_amount': {
+      const r = mockCorrectAmount(params);
       return 'error' in r ? fail(r.error) : ok(r);
     }
     case 'pos_log_event': {
@@ -440,6 +454,10 @@ function from(table: string) {
       rows = mockState().deposits.map((d) => ({ ...d }) as unknown as Record<string, unknown>);
     else if (table === 'pos_payment_corrections')
       rows = mockState().paymentCorrections.map(
+        (c) => ({ ...c }) as unknown as Record<string, unknown>,
+      );
+    else if (table === 'pos_payment_amount_corrections')
+      rows = mockState().paymentAmountCorrections.map(
         (c) => ({ ...c }) as unknown as Record<string, unknown>,
       );
     else if (table === 'pos_cash_movements')

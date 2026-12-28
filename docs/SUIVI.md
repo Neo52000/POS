@@ -7,13 +7,13 @@ l'état réel du dépôt, puis reprendre à la première étape non cochée.
 
 Fiabiliser la caisse (ventes, acomptes, factures, données lues) et le pont TPE, puis installer le
 pont 0.2.2 sur le PC comptoir et le valider sur le vrai TPE. Depuis le 28/12/2026 : voir et corriger
-les opérations carte et chèques en écart à la clôture (0.8.0).
+les opérations carte et chèques en écart à la clôture (0.8.0), montant encaissé compris (0.9.0).
 
 ## Où on en est
 
 | Élément                                 | État                                                                           |
 | --------------------------------------- | ------------------------------------------------------------------------------ |
-| Branche par défaut                      | `claude/pos-nf525-papeterie-lkcvsl`, commit `b59e9b3` (il n'y a pas de `main`) |
+| Branche par défaut                      | `claude/pos-nf525-papeterie-lkcvsl`, commit `be09a2b` (il n'y a pas de `main`) |
 | Branche de travail                      | `claude/keen-turing-b15cw3`                                                    |
 | PR #49 (fiabilité)                      | fusionnée, `162fe81`                                                           |
 | PR #50 (déploiement TPE)                | fusionnée, `00b764d`                                                           |
@@ -22,6 +22,8 @@ les opérations carte et chèques en écart à la clôture (0.8.0).
 | PR #53 (panne Fiskaly)                  | fusionnée, `59adbb0`                                                           |
 | PR #54 (suivi)                          | fusionnée, `fdccc65`                                                           |
 | PR #55 (0.8.0, écarts carte et chèques) | fusionnée, `b59e9b3`                                                           |
+| PR #56 (suivi)                          | fusionnée, `be09a2b`                                                           |
+| 0.9.0 (montant encaissé)                | sur la branche de travail, **ni fusionnée ni déployée**                        |
 | Caisse (Netlify)                        | `b59e9b3` publié en production le 28/12/2026 à 08:42 UTC                       |
 | Edge Functions (Pos)                    | à jour sur `b59e9b3`, `deploy-supabase.yml` le 28/12/2026 à 08:44 UTC          |
 | Base Pos                                | à jour, `20261228100000` et `20261228100100` comprises (0.8.0)                 |
@@ -71,6 +73,12 @@ les opérations carte et chèques en écart à la clôture (0.8.0).
 - Correction du moyen de paiement par `pos_correct_payment_method`, tracée au JET et imprimée sur
   les X et Z. Règles : `docs/SPEC.md` §17.
 
+**Version 0.9.0 (montant encaissé)**
+
+- Clôture : « Corriger » propose le moyen ou le montant. Le montant réellement encaissé s'ajoute au
+  ticket par `pos_correct_payment_amount`, tracé au JET et imprimé sur les X et Z. Règles :
+  `docs/SPEC.md` §17.1.
+
 ## Décisions
 
 - Moyen de paiement erroné : correction ajoutée au ticket, jamais de modification du paiement
@@ -92,6 +100,9 @@ les opérations carte et chèques en écart à la clôture (0.8.0).
   l'abandonner, avec un motif tracé au JET (`deposit_abandoned`).
 - Le nouveau paquet du pont est copié à côté du dossier installé. Placé dedans, Node trouverait les
   modules manquants dans l'ancien `node_modules` et le contrôle passerait à tort.
+- Montant encaissé (0.9.0) : le ticket et le chiffre d'affaires ne bougent pas. Refus sur espèces
+  (comptées dans le tiroir), carte confirmée par le TPE et acompte. Ticket faux : remboursement puis
+  nouvelle vente.
 
 ## Tests exécutés
 
@@ -112,6 +123,9 @@ les opérations carte et chèques en écart à la clôture (0.8.0).
 | Tests unitaires : core 198, app 224, pont 67, scripts 60 | 0.8.0     | réussis                                 |
 | e2e en local                                             | 0.8.0     | 31 réussis, 3 ignorés (captures)        |
 | Test SQL 23, PostgreSQL 16 local                         | 0.8.0     | réussi                                  |
+| Tests unitaires : core 201, app 224, pont 67, scripts 60 | 0.9.0     | réussis                                 |
+| e2e en local                                             | 0.9.0     | 32 réussis, 3 ignorés (captures)        |
+| Tests SQL 23 et 24, PostgreSQL 16 local                  | 0.9.0     | réussis                                 |
 
 Tests SQL 02 et 08 en échec en local le 28/12/2026 (`BUSINESS_AT_OUT_OF_RANGE`) : leurs dates fixes
 sont trop anciennes. Non comparé avec l'ancien code.
@@ -131,6 +145,8 @@ immuables. Utiliser `TEST-01`.
        Version 0.8.0 : [x] PR #55 fusionnée, [x] base et fonctions déployées, [x] Netlify vérifié, le
        28/12/2026. [ ] Cliquer « Mettre à jour » sur chaque caisse, [ ] contrôler la liste carte et
        chèques sur une vraie clôture.
+       Version 0.9.0 : [ ] fusionner, [ ] attendre la fin de « Supabase Preview », [ ] lancer
+       `deploy-supabase.yml`, [ ] vérifier Netlify, [ ] « Mettre à jour » sur chaque caisse.
 
 1. [ ] PC comptoir, caisse à l'arrêt : installer le pont 0.2.2 avec `windows-install.ps1`. Attendu :
        `Pont TPE 0.2.2 en service.`

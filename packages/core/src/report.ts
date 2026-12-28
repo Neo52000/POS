@@ -13,8 +13,15 @@ import { cashMovementRows, cashMovementTotals } from './cashMovement.js';
 import type { CashMovementFigure } from './cashMovement.js';
 import { depositReportRows, hasDepositActivity } from './deposit.js';
 import type { SessionDepositFigures } from './deposit.js';
-import { correctionsCashNet, paymentCorrectionRows } from './paymentCorrection.js';
-import type { PaymentCorrectionFigure } from './paymentCorrection.js';
+import {
+  correctionsCashNet,
+  paymentAmountCorrectionRows,
+  paymentCorrectionRows,
+} from './paymentCorrection.js';
+import type {
+  PaymentAmountCorrectionFigure,
+  PaymentCorrectionFigure,
+} from './paymentCorrection.js';
 import { SOFTWARE_NAME } from './ticket.js';
 import type { TicketHeader } from './ticket.js';
 
@@ -114,6 +121,8 @@ export interface ReportFigures {
   deposits?: SessionDepositFigures | null;
   /** Corrections de moyen de paiement de la session (écritures additives, 0.8.0). */
   payment_corrections?: PaymentCorrectionFigure[] | null;
+  /** Montants encaissés différents du ticket (écritures additives, 0.9.0) : hors chiffre d'affaires. */
+  payment_amount_corrections?: PaymentAmountCorrectionFigure[] | null;
   /** Grand total perpétuel (Z) ou projeté (X : dernier Z1 + période en cours). */
   grand_total_perpetual_cents?: number | null;
   /**
@@ -375,6 +384,13 @@ export function buildReport(figures: ReportFigures, ctx: ReportContext): ReportP
     sections.push({
       title: 'Corrections de moyen de paiement',
       rows: paymentCorrectionRows(figures.payment_corrections),
+    });
+  }
+
+  if (figures.payment_amount_corrections && figures.payment_amount_corrections.length > 0) {
+    sections.push({
+      title: 'Corrections de montant encaissé',
+      rows: paymentAmountCorrectionRows(figures.payment_amount_corrections),
     });
   }
 
