@@ -182,8 +182,8 @@ export function SettlementCheckPanel({
       {hasVariance && (
         <label className="flex flex-col gap-1.5 text-sm text-danger">
           {stale
-            ? 'Session de la veille : aucun ticket ne peut plus y être ajouté, mais un moyen de paiement erroné peut être corrigé ci-dessus. Sinon, indiquez le motif de l’écart : il sera conservé avec la clôture.'
-            : 'Corrigez l’écart avant de clôturer (ticket manquant à saisir, moyen de paiement à corriger ci-dessus), ou indiquez son motif : il sera conservé avec la clôture.'}
+            ? 'Session de la veille : aucun ticket ne peut plus y être ajouté, mais un moyen ou un montant erroné peut être corrigé ci-dessus. Sinon, indiquez le motif de l’écart : il sera conservé avec la clôture.'
+            : 'Corrigez l’écart avant de clôturer (ticket manquant à saisir, moyen ou montant à corriger ci-dessus), ou indiquez son motif : il sera conservé avec la clôture.'}
           <Input
             value={reason}
             onChange={(ev) => onReasonChange(ev.target.value)}

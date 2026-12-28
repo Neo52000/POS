@@ -15,7 +15,7 @@ const methodLabel = (m: string): string => (isPaymentMethod(m) ? PAYMENT_METHOD_
 
 const LOCK_HELP: Record<SettlementOperationLock, string> = {
   deposit: 'Acompte : à corriger depuis l’écran Acomptes (remboursement puis nouvel acompte)',
-  tpe_confirmed: 'Paiement confirmé par le TPE : le moyen est certain',
+  tpe_confirmed: 'Paiement confirmé par le TPE : le moyen et le montant sont certains',
   zero_amount: 'Montant nul une fois la monnaie rendue : rien à corriger',
 };
 
@@ -85,6 +85,11 @@ export function SettlementOperations({
           {o.corrected && (
             <Badge variant="warning">Corrigé, ticket en {methodLabel(o.original_method)}</Badge>
           )}
+          {o.amount_corrected && (
+            <Badge variant="warning" data-testid="settlement-operation-amount-corrected">
+              Montant corrigé, ticket {formatEurCents(o.original_amount_cents)}
+            </Badge>
+          )}
           {o.tpe_confirmed && <Badge variant="success">Confirmé TPE</Badge>}
           {o.manual_fallback && <Badge variant="muted">Saisie manuelle</Badge>}
         </span>
@@ -95,7 +100,7 @@ export function SettlementOperations({
           type="button"
           variant="secondary"
           disabled={blocked !== null}
-          title={blocked ?? 'Corriger le moyen de paiement'}
+          title={blocked ?? 'Corriger le moyen ou le montant'}
           aria-label={`Corriger ${o.label}`}
           onClick={() => onCorrect(o)}
           data-testid="settlement-operation-correct"
@@ -135,6 +140,16 @@ export function SettlementOperations({
                 </li>
               )}
             </ul>
+          )}
+          {variance !== 0 && hints.length === 0 && !parkedMatch && own.length > 0 && (
+            <p
+              className="rounded-xl bg-warning/10 px-3 py-2 text-sm text-warning"
+              data-testid={`settlement-compare-${method}`}
+            >
+              Aucune opération n’a exactement le montant de l’écart. Comparez ligne par ligne avec{' '}
+              {method === 'cb' ? 'le journal du TPE' : 'les chèques du tiroir'} : si un montant
+              diffère, utilisez Corriger puis « Le montant ».
+            </p>
           )}
           {own.length > 0 ? (
             <ul>{own.map(row)}</ul>

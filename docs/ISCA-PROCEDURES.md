@@ -16,7 +16,7 @@ select id, code, label, fiskaly_env, is_active from pos_registers;
 
 - Écritures uniquement par RPC `SECURITY DEFINER` (`pos_finalize_sale`, `pos_open_session`,
   `pos_close_session`, `pos_compute_closing`, `pos_log_event`, `pos_register_archive`,
-  `pos_record_cash_movement`, `pos_correct_payment_method`) ;
+  `pos_record_cash_movement`, `pos_correct_payment_method`, `pos_correct_payment_amount`) ;
   `INSERT/UPDATE/DELETE` révoqués sur les tables pour `anon` et `authenticated`.
 - Triggers : `UPDATE`/`DELETE` interdits sur tickets, lignes, paiements, clôtures, JET, archives
   (seules les colonnes de signature Fiskaly d'un ticket peuvent être complétées une fois).
@@ -24,8 +24,9 @@ select id, code, label, fiskaly_env, is_active from pos_registers;
   sessions, clôtures, événements.
 - Chaînage SHA-256 : chaque ticket contient le hash du précédent (SPEC §3) ; idem pour le JET, les
   clôtures et les archives. Toute correction se fait par **remboursement** (nouveau ticket
-  négatif lié à l'original), jamais par modification. Seul le moyen de paiement a sa propre
-  correction, ajoutée au ticket sans le modifier (ci-dessous).
+  négatif lié à l'original), jamais par modification. Seuls le moyen de
+  paiement et le montant encaissé ont leur propre correction, ajoutée au ticket sans le modifier
+  (ci-dessous).
 - Horodatage contrôlé par le serveur (`clock_tolerance`) : pas d'antidatage au-delà de 10 min en
   ligne, 72 h hors ligne (`docs/HORS-LIGNE.md`) ; plafonds non relevables (0.4.0).
 - Mouvements d'espèces hors vente (0.5.0 : remise en banque, retrait, apport) : registre
@@ -39,6 +40,12 @@ select id, code, label, fiskaly_env, is_active from pos_registers;
   Refus sur une carte confirmée par le TPE. Montants, chiffre d'affaires et TVA inchangés ; seules
   les espèces attendues (X, Z1) bougent. Les archives les contiennent par le JET. Preuve :
   `SELECT c.*, e.payload FROM pos_payment_corrections c JOIN pos_events e ON e.id = c.event_id WHERE c.session_id = '<session>' ORDER BY c.seq;`
+- Corrections de montant encaissé (0.9.0) : registre `pos_payment_amount_corrections` immuable, mêmes
+  conditions, JET `payment_amount_correction`. Elles constatent que le montant reçu (TPE, chèque)
+  diffère du ticket ; le ticket, le chiffre d'affaires et la TVA ne changent pas. Un ticket faux se
+  corrige par remboursement puis nouvelle vente. Refus sur espèces et carte confirmée par le TPE.
+  Preuve :
+  `SELECT c.*, e.payload FROM pos_payment_amount_corrections c JOIN pos_events e ON e.id = c.event_id WHERE c.session_id = '<session>' ORDER BY c.seq;`
 - `TRUNCATE` interdit par trigger sur toutes les tables fiscales (même `service_role`, privilège
   retiré) ; compteurs `pos_counters` modifiables uniquement par `+1`, jamais supprimés (0.4.0).
 - Paramétrage fiscal (`pos_settings`, `pos_registers`) : écriture uniquement par RPC admin avec

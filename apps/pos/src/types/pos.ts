@@ -1,5 +1,6 @@
 import type {
   CashMovementKind,
+  PaymentAmountCorrectionFigure,
   PaymentCorrectionFigure,
   PaymentMethod,
   ReportFigures,
@@ -195,9 +196,14 @@ export interface XReportResult {
   generated_at: string;
   register_code: string;
   session: PosSession;
-  figures: Omit<ReportFigures, 'payment_corrections'> & {
-    /** Corrections de moyen de paiement (0.8.0) ; absent d'un serveur antérieur. */
-    payment_corrections?: { cash_net_cents: number; items: PaymentCorrectionFigure[] } | null;
+  figures: Omit<ReportFigures, 'payment_corrections' | 'payment_amount_corrections'> & {
+    /** Corrections de moyen (0.8.0) et de montant (0.9.0) ; absent d'un serveur antérieur. */
+    payment_corrections?: {
+      cash_net_cents: number;
+      items: PaymentCorrectionFigure[];
+      amount_net_cents?: number;
+      amounts?: PaymentAmountCorrectionFigure[];
+    } | null;
   };
 }
 
@@ -552,6 +558,35 @@ export interface PosPaymentCorrection {
 /** `pos_correct_payment_method`. */
 export interface CorrectPaymentMethodResult {
   correction: PosPaymentCorrection;
+  idempotent_replay: boolean;
+}
+
+/**
+ * Montant réellement encaissé, différent du ticket (`pos_payment_amount_corrections`, 0.9.0) :
+ * immuable, tracé au JET, sans effet sur le ticket ni le chiffre d'affaires.
+ */
+export interface PosPaymentAmountCorrection {
+  id: string;
+  /** Ordre d'écriture : la dernière correction d'un paiement est en vigueur. */
+  seq: number;
+  register_id: string;
+  session_id: string;
+  transaction_id: string;
+  payment_id: string;
+  ticket_number: number | null;
+  method: string;
+  /** Signés (négatifs sur un remboursement). */
+  from_amount_cents: number;
+  to_amount_cents: number;
+  reason: string;
+  client_correction_id: string;
+  created_by: string | null;
+  created_at: string;
+}
+
+/** `pos_correct_payment_amount`. */
+export interface CorrectPaymentAmountResult {
+  correction: PosPaymentAmountCorrection;
   idempotent_replay: boolean;
 }
 

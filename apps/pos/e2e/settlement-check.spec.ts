@@ -147,3 +147,55 @@ test('écart carte : opérations listées, moyen de paiement corrigé, Z conform
     'Corrections de moyen de paiement',
   );
 });
+
+test('écart carte : montant encaissé corrigé, ticket conservé, Z conforme et tracé', async ({
+  page,
+}) => {
+  await resetStorage(page);
+  await login(page);
+  await ensureSessionOpen(page);
+
+  await page.getByTestId('product-search').fill('cahier');
+  await page.getByTestId('product-tile').filter({ hasText: 'Cahier' }).first().click();
+  await page.getByTestId('checkout-button').click();
+  await page.getByTestId('pay-cash').click();
+  await page.getByTestId('cash-shortcut-500').click();
+  await page.getByTestId('cash-confirm').click();
+  await page.getByTestId('validate-payment').click();
+  await page.getByTestId('close-success').click();
+  await expect(page.getByTestId('payment-sheet')).toBeHidden({ timeout: 8000 });
+
+  await navLink(page, 'Caisse').click();
+  await page.getByTestId('settlement-declared-cb').fill('2,45');
+  await page.getByTestId('settlement-declared-cheque').fill('0');
+  const op = page.getByTestId('settlement-operations-cb').getByTestId('settlement-operation');
+  const dialog = page.getByTestId('payment-correction-dialog');
+  await op.getByTestId('settlement-operation-correct').click();
+  await dialog.getByTestId('payment-correction-submit').click();
+  await expect(dialog).toBeHidden();
+
+  // Le TPE a encaissé 4,63 € pour un ticket de 2,45 € : aucune piste au montant exact.
+  await page.getByTestId('settlement-declared-cb').fill('4,63');
+  await expect(page.getByTestId('settlement-variance-cb')).toHaveText(/Écart \+2,18/);
+  await expect(page.getByTestId('settlement-compare-cb')).toBeVisible();
+  await op.getByTestId('settlement-operation-correct').click();
+  await dialog.getByTestId('payment-correction-mode-amount').click();
+  const amount = dialog.getByTestId('payment-correction-amount');
+  await amount.fill('2,45');
+  await expect(dialog.getByTestId('payment-correction-submit')).toBeDisabled();
+  await amount.fill('4,63');
+  await dialog.getByTestId('payment-correction-submit').click();
+  await expect(dialog).toBeHidden();
+
+  await expect(page.getByTestId('settlement-expected-cb')).toHaveText(/4,63/);
+  await expect(page.getByTestId('settlement-variance-cb')).toHaveText('Conforme');
+  await page.getByTestId('settlement-operations-toggle-cb').click();
+  await expect(op.getByTestId('settlement-operation-amount-corrected')).toContainText(
+    /ticket 2,45/,
+  );
+
+  await page.getByTestId('close-session-button').click();
+  const result = page.getByTestId('closing-result');
+  await expect(result).toContainText('Corrections de montant encaissé');
+  await expect(result).toContainText('Corrections de moyen de paiement');
+});
