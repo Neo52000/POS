@@ -1,11 +1,8 @@
 import { useQuery } from '@tanstack/react-query';
-import { fetchSessionTicketIds, fetchTicketPayments } from '@/lib/ticketPayments';
-import type { TicketPayment } from '@/lib/ticketPayments';
+import type { SettlementPaymentRecord } from '@pos/core';
+import { fetchSessionSettlements } from '@/lib/ticketPayments';
 
 export const SESSION_SETTLEMENTS_KEY = 'session-settlements';
-
-/** Règlement d'un ticket de la session (moyen + montant ; négatif sur un remboursement). */
-export type SessionSettlement = TicketPayment;
 
 /**
  * Règlements de tous les tickets d'une session (`pos_transactions` puis `pos_payments`, lecture
@@ -18,7 +15,6 @@ export function useSessionSettlements(sessionId: string | null | undefined) {
     queryKey: [SESSION_SETTLEMENTS_KEY, sessionId],
     enabled: !!sessionId,
     staleTime: 0,
-    queryFn: async (): Promise<SessionSettlement[]> =>
-      fetchTicketPayments(await fetchSessionTicketIds(sessionId ?? '')),
+    queryFn: (): Promise<SettlementPaymentRecord[]> => fetchSessionSettlements(sessionId ?? ''),
   });
 }

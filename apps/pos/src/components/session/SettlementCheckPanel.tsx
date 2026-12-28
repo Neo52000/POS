@@ -1,10 +1,18 @@
+import { useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import {
   PAYMENT_METHOD_LABELS,
   SETTLEMENT_CHECK_METHODS,
   SETTLEMENT_CHECK_SOURCES,
 } from '@pos/core';
-import type { SettlementCheck, SettlementCheckMethod, SettlementExpectedByMethod } from '@pos/core';
+import type {
+  SettlementCheck,
+  SettlementCheckMethod,
+  SettlementExpectedByMethod,
+  SettlementOperation,
+} from '@pos/core';
+import { PaymentCorrectionDialog } from '@/components/session/PaymentCorrectionDialog';
+import { SettlementOperations } from '@/components/session/SettlementOperations';
 import { Input } from '@/components/ui/input';
 import { formatEurCents } from '@/lib/format';
 import { cn } from '@/lib/utils';
@@ -43,6 +51,11 @@ export interface SettlementCheckPanelProps {
   onReasonChange: (next: string) => void;
   /** Session périmée : plus aucun ticket ne peut y être ajouté. */
   stale: boolean;
+  sessionId: string;
+  /** Opérations de la session, au moyen en vigueur (corrections appliquées). */
+  operations: readonly SettlementOperation[];
+  parkedTotals: readonly number[];
+  correctDisabledReason: string | null;
 }
 
 /**
@@ -60,7 +73,15 @@ export function SettlementCheckPanel({
   reason,
   onReasonChange,
   stale,
+  sessionId,
+  operations,
+  parkedTotals,
+  correctDisabledReason,
 }: SettlementCheckPanelProps) {
+  const [correcting, setCorrecting] = useState<{
+    operation: SettlementOperation;
+    suggested: SettlementCheckMethod;
+  } | null>(null);
   const hasVariance = checks.some((c) => c !== null && c.variance_cents !== 0);
   return (
     <section
@@ -147,14 +168,22 @@ export function SettlementCheckPanel({
                   {variance > 0 ? VARIANCE_HELP[method].more : VARIANCE_HELP[method].less}
                 </p>
               )}
+              <SettlementOperations
+                method={method}
+                operations={operations}
+                varianceCents={variance}
+                parkedTotals={parkedTotals}
+                onCorrect={(operation) => setCorrecting({ operation, suggested: method })}
+                correctDisabledReason={correctDisabledReason}
+              />
             </div>
           );
         })}
       {hasVariance && (
         <label className="flex flex-col gap-1.5 text-sm text-danger">
           {stale
-            ? 'Session de la veille : aucun ticket ne peut plus y être ajouté. Indiquez le motif de l’écart, il sera conservé avec la clôture.'
-            : 'Corrigez l’écart avant de clôturer (saisissez le ticket manquant), ou indiquez son motif : il sera conservé avec la clôture.'}
+            ? 'Session de la veille : aucun ticket ne peut plus y être ajouté, mais un moyen de paiement erroné peut être corrigé ci-dessus. Sinon, indiquez le motif de l’écart : il sera conservé avec la clôture.'
+            : 'Corrigez l’écart avant de clôturer (ticket manquant à saisir, moyen de paiement à corriger ci-dessus), ou indiquez son motif : il sera conservé avec la clôture.'}
           <Input
             value={reason}
             onChange={(ev) => onReasonChange(ev.target.value)}
@@ -164,6 +193,12 @@ export function SettlementCheckPanel({
           />
         </label>
       )}
+      <PaymentCorrectionDialog
+        sessionId={sessionId}
+        operation={correcting?.operation ?? null}
+        suggested={correcting?.suggested ?? null}
+        onClose={() => setCorrecting(null)}
+      />
     </section>
   );
 }

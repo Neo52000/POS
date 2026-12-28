@@ -92,3 +92,58 @@ test('mode tactile : relevés saisis au clavier virtuel, Z possible', async ({ p
   await close.click();
   await expect(page.getByTestId('closing-result')).toBeVisible();
 });
+
+test('écart carte : opérations listées, moyen de paiement corrigé, Z conforme et tracé', async ({
+  page,
+}) => {
+  await resetStorage(page);
+  await login(page);
+  await ensureSessionOpen(page);
+
+  // Vente de 2,45 € réglée par carte mais enregistrée en espèces (5 € remis, 2,55 € rendus) :
+  // la correction porte sur les 2,45 € nets.
+  await page.getByTestId('product-search').fill('cahier');
+  await page.getByTestId('product-tile').filter({ hasText: 'Cahier' }).first().click();
+  await page.getByTestId('checkout-button').click();
+  await page.getByTestId('pay-cash').click();
+  await page.getByTestId('cash-shortcut-500').click();
+  await page.getByTestId('cash-confirm').click();
+  await page.getByTestId('validate-payment').click();
+  await page.getByTestId('close-success').click();
+  await expect(page.getByTestId('payment-sheet')).toBeHidden({ timeout: 8000 });
+
+  await navLink(page, 'Caisse').click();
+  await page.getByTestId('settlement-declared-cb').fill('2,45');
+  await page.getByTestId('settlement-declared-cheque').fill('0');
+  await expect(page.getByTestId('settlement-variance-cb')).toHaveText(/Écart \+2,45/);
+
+  // L'écart ouvre le détail et désigne la vente de même montant.
+  await expect(page.getByTestId('settlement-hints-cb')).toContainText('exactement le montant');
+  const op = page.getByTestId('settlement-operations-cb').getByTestId('settlement-operation');
+  await expect(op).toHaveCount(1);
+  await op.getByTestId('settlement-operation-correct').click();
+  const dialog = page.getByTestId('payment-correction-dialog');
+  await expect(dialog.getByTestId('payment-correction-method-cb')).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  await expect(dialog).toContainText(/Espèces attendues dans le tiroir : -2,45/);
+
+  // Chèque : numéro obligatoire.
+  await dialog.getByTestId('payment-correction-method-cheque').click();
+  await expect(dialog.getByTestId('payment-correction-submit')).toBeDisabled();
+  await dialog.getByTestId('payment-correction-method-cb').click();
+  await dialog.getByTestId('payment-correction-submit').click();
+  await expect(dialog).toBeHidden();
+
+  await expect(page.getByTestId('settlement-expected-cb')).toHaveText(/2,45/);
+  await expect(page.getByTestId('settlement-variance-cb')).toHaveText('Conforme');
+  await page.getByTestId('settlement-operations-toggle-cb').click();
+  await expect(op).toContainText('Corrigé, ticket en Espèces');
+
+  await page.getByTestId('close-session-button').click();
+  await expect(page.getByTestId('closing-result')).toBeVisible();
+  await expect(page.getByTestId('closing-result')).toContainText(
+    'Corrections de moyen de paiement',
+  );
+});
