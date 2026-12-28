@@ -11,21 +11,21 @@ les opérations carte et chèques en écart à la clôture (0.8.0).
 
 ## Où on en est
 
-| Élément                                 | État                                                                                               |
-| --------------------------------------- | -------------------------------------------------------------------------------------------------- |
-| Branche par défaut                      | `claude/pos-nf525-papeterie-lkcvsl`, commit `fdccc65` (il n'y a pas de `main`)                     |
-| Branche de travail                      | `claude/keen-turing-b15cw3`                                                                        |
-| PR #49 (fiabilité)                      | fusionnée, `162fe81`                                                                               |
-| PR #50 (déploiement TPE)                | fusionnée, `00b764d`                                                                               |
-| PR #51 (suivi)                          | fusionnée, `404531a`                                                                               |
-| PR #52 (points connus)                  | fusionnée, `734e0bd`                                                                               |
-| PR #53 (panne Fiskaly)                  | fusionnée, `59adbb0`                                                                               |
-| PR #54 (suivi)                          | fusionnée, `fdccc65`                                                                               |
-| Version 0.8.0 (écarts carte et chèques) | sur la branche de travail, **ni fusionnée ni déployée**                                            |
-| Caisse (Netlify)                        | `59adbb0` publié en production le 23/12/2026 à 13:22 UTC                                           |
-| Edge Functions (Pos)                    | à jour sur `59adbb0`, `deploy-supabase.yml` le 23/12/2026 à 13:22 UTC : 5 modifiées, 13 inchangées |
-| Base Pos                                | à jour, `20261223100000_pos_pending_signatures_fair` comprise                                      |
-| Pont TPE                                | paquet 0.2.2 prêt, **installation sur le PC comptoir non confirmée**                               |
+| Élément                                 | État                                                                           |
+| --------------------------------------- | ------------------------------------------------------------------------------ |
+| Branche par défaut                      | `claude/pos-nf525-papeterie-lkcvsl`, commit `b59e9b3` (il n'y a pas de `main`) |
+| Branche de travail                      | `claude/keen-turing-b15cw3`                                                    |
+| PR #49 (fiabilité)                      | fusionnée, `162fe81`                                                           |
+| PR #50 (déploiement TPE)                | fusionnée, `00b764d`                                                           |
+| PR #51 (suivi)                          | fusionnée, `404531a`                                                           |
+| PR #52 (points connus)                  | fusionnée, `734e0bd`                                                           |
+| PR #53 (panne Fiskaly)                  | fusionnée, `59adbb0`                                                           |
+| PR #54 (suivi)                          | fusionnée, `fdccc65`                                                           |
+| PR #55 (0.8.0, écarts carte et chèques) | fusionnée, `b59e9b3`                                                           |
+| Caisse (Netlify)                        | `b59e9b3` publié en production le 28/12/2026 à 08:42 UTC                       |
+| Edge Functions (Pos)                    | à jour sur `b59e9b3`, `deploy-supabase.yml` le 28/12/2026 à 08:44 UTC          |
+| Base Pos                                | à jour, `20261228100000` et `20261228100100` comprises (0.8.0)                 |
+| Pont TPE                                | paquet 0.2.2 prêt, **installation sur le PC comptoir non confirmée**           |
 
 ## Fait
 
@@ -64,7 +64,7 @@ les opérations carte et chèques en écart à la clôture (0.8.0).
   attente sans consommer ses 50 tentatives. Il est signé au premier passage de `pos-sign-pending`
   après le retour de Fiskaly.
 
-**Version 0.8.0 (écarts carte et chèques, à fusionner)**
+**PR #55, version 0.8.0 (écarts carte et chèques)**
 
 - Clôture : liste des opérations carte et chèques de la session, ouverte d'office en cas d'écart,
   avec les opérations au montant exact de l'écart.
@@ -82,6 +82,10 @@ les opérations carte et chèques en écart à la clôture (0.8.0).
   contenu d'un ticket, qui bloquerait sinon sa caisse sans fin.
 - Fusionner une PR peut modifier la base de production : la migration de la PR #52 était déjà en
   place avant `deploy-supabase.yml`. Cause probable, non confirmée : l'intégration GitHub de Supabase.
+  Le 28/12/2026, `deploy-supabase.yml` lancé pendant le contrôle « Supabase Preview » de `b59e9b3` a
+  échoué (`schema_migrations_pkey`, version `20261228100000` déjà enregistrée). Relancé après la fin
+  de ce contrôle : réussi, base déjà à jour. Donc attendre la fin de « Supabase Preview » avant de
+  lancer `deploy-supabase.yml`.
 - Issue d'un paiement CB inconnue : « Réessayer » et « Fermer » restent bloqués tant que le caissier
   n'a pas confirmé avoir vérifié le TPE.
 - CB débitée mais acompte refusé par le serveur : opération conservée. Seul un admin peut
@@ -124,9 +128,9 @@ Essais selon `docs/BASCULE.md` : jamais de ticket d'essai sur `CHAUMONT-01`, ses
 immuables. Utiliser `TEST-01`.
 
 0. [x] Fusionner la PR #53, puis lancer `deploy-supabase.yml` : fait le 23/12/2026, sans migration.
-       Version 0.8.0 : [ ] fusionner la PR, [ ] lancer `deploy-supabase.yml` aussitôt (migrations
-       `20261228100000` et `20261228100100`), [ ] vérifier Netlify. Tant que la table manque, la caisse
-       affiche « contrôle impossible » et le Z passe sans contrôle carte et chèques.
+       Version 0.8.0 : [x] PR #55 fusionnée, [x] base et fonctions déployées, [x] Netlify vérifié, le
+       28/12/2026. [ ] Cliquer « Mettre à jour » sur chaque caisse, [ ] contrôler la liste carte et
+       chèques sur une vraie clôture.
 
 1. [ ] PC comptoir, caisse à l'arrêt : installer le pont 0.2.2 avec `windows-install.ps1`. Attendu :
        `Pont TPE 0.2.2 en service.`
