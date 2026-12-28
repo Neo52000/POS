@@ -3,6 +3,7 @@ import type {
   PosCashMovement,
   PosClosing,
   PosDeposit,
+  PosPaymentCorrection,
   PosSession,
   StockAdjustLineResult,
   TransactionFull,
@@ -26,6 +27,8 @@ export interface MockState {
   stockKeys: Record<string, StockAdjustLineResult>;
   /** Mouvements d'espèces hors vente (0.5.0). */
   cashMovements: PosCashMovement[];
+  /** Corrections de moyen de paiement (0.8.0). */
+  paymentCorrections: PosPaymentCorrection[];
   /** Acomptes (0.6.0) et imputations sur ventes. */
   deposits: PosDeposit[];
   depositApplications: Array<{ deposit_id: string; transaction_id: string; amount_cents: number }>;
@@ -47,6 +50,7 @@ function initial(): MockState {
     stock: {},
     stockKeys: {},
     cashMovements: [],
+    paymentCorrections: [],
     deposits: [],
     depositApplications: [],
     depositCounter: 0,

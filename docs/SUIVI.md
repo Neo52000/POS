@@ -1,28 +1,31 @@
 # Suivi du chantier
 
-État au 23/12/2026. À mettre à jour avant chaque pause ou changement de session. Au retour, vérifier
+État au 28/12/2026. À mettre à jour avant chaque pause ou changement de session. Au retour, vérifier
 l'état réel du dépôt, puis reprendre à la première étape non cochée.
 
 ## Objectif
 
 Fiabiliser la caisse (ventes, acomptes, factures, données lues) et le pont TPE, puis installer le
-pont 0.2.2 sur le PC comptoir et le valider sur le vrai TPE.
+pont 0.2.2 sur le PC comptoir et le valider sur le vrai TPE. Depuis le 28/12/2026 : voir et corriger
+les opérations carte et chèques en écart à la clôture (0.8.0).
 
 ## Où on en est
 
-| Élément                  | État                                                                                               |
-| ------------------------ | -------------------------------------------------------------------------------------------------- |
-| Branche par défaut       | `claude/pos-nf525-papeterie-lkcvsl`, commit `59adbb0` (il n'y a pas de `main`)                     |
-| Branche de travail       | `claude/keen-turing-b15cw3`                                                                        |
-| PR #49 (fiabilité)       | fusionnée, `162fe81`                                                                               |
-| PR #50 (déploiement TPE) | fusionnée, `00b764d`                                                                               |
-| PR #51 (suivi)           | fusionnée, `404531a`                                                                               |
-| PR #52 (points connus)   | fusionnée, `734e0bd`                                                                               |
-| PR #53 (panne Fiskaly)   | fusionnée, `59adbb0`                                                                               |
-| Caisse (Netlify)         | `59adbb0` publié en production le 23/12/2026 à 13:22 UTC                                           |
-| Edge Functions (Pos)     | à jour sur `59adbb0`, `deploy-supabase.yml` le 23/12/2026 à 13:22 UTC : 5 modifiées, 13 inchangées |
-| Base Pos                 | à jour, `20261223100000_pos_pending_signatures_fair` comprise                                      |
-| Pont TPE                 | paquet 0.2.2 prêt, **installation sur le PC comptoir non confirmée**                               |
+| Élément                                 | État                                                                                               |
+| --------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| Branche par défaut                      | `claude/pos-nf525-papeterie-lkcvsl`, commit `fdccc65` (il n'y a pas de `main`)                     |
+| Branche de travail                      | `claude/keen-turing-b15cw3`                                                                        |
+| PR #49 (fiabilité)                      | fusionnée, `162fe81`                                                                               |
+| PR #50 (déploiement TPE)                | fusionnée, `00b764d`                                                                               |
+| PR #51 (suivi)                          | fusionnée, `404531a`                                                                               |
+| PR #52 (points connus)                  | fusionnée, `734e0bd`                                                                               |
+| PR #53 (panne Fiskaly)                  | fusionnée, `59adbb0`                                                                               |
+| PR #54 (suivi)                          | fusionnée, `fdccc65`                                                                               |
+| Version 0.8.0 (écarts carte et chèques) | sur la branche de travail, **ni fusionnée ni déployée**                                            |
+| Caisse (Netlify)                        | `59adbb0` publié en production le 23/12/2026 à 13:22 UTC                                           |
+| Edge Functions (Pos)                    | à jour sur `59adbb0`, `deploy-supabase.yml` le 23/12/2026 à 13:22 UTC : 5 modifiées, 13 inchangées |
+| Base Pos                                | à jour, `20261223100000_pos_pending_signatures_fair` comprise                                      |
+| Pont TPE                                | paquet 0.2.2 prêt, **installation sur le PC comptoir non confirmée**                               |
 
 ## Fait
 
@@ -61,7 +64,19 @@ pont 0.2.2 sur le PC comptoir et le valider sur le vrai TPE.
   attente sans consommer ses 50 tentatives. Il est signé au premier passage de `pos-sign-pending`
   après le retour de Fiskaly.
 
+**Version 0.8.0 (écarts carte et chèques, à fusionner)**
+
+- Clôture : liste des opérations carte et chèques de la session, ouverte d'office en cas d'écart,
+  avec les opérations au montant exact de l'écart.
+- Correction du moyen de paiement par `pos_correct_payment_method`, tracée au JET et imprimée sur
+  les X et Z. Règles : `docs/SPEC.md` §17.
+
 ## Décisions
+
+- Moyen de paiement erroné : correction ajoutée au ticket, jamais de modification du paiement
+  d'origine. Refus si le TPE a confirmé la carte.
+- Montant erroné tapé sur le TPE, ou vente carte sans ticket sur une session périmée : pas de
+  correction en caisse. Motif au Z, puis ticket manquant dans la session suivante.
 
 - Erreurs Fiskaly 403 et 500 : toujours comptées dans les 50 tentatives. Elles peuvent venir du
   contenu d'un ticket, qui bloquerait sinon sa caisse sans fin.
@@ -90,6 +105,12 @@ pont 0.2.2 sur le PC comptoir et le valider sur le vrai TPE.
 | CI (`ci`, `e2e`, Semgrep)                                | `734e0bd` | réussi                                  |
 | Panne Fiskaly : tests unitaires, scripts 60              | PR #53    | réussis, 8 échouent avec l'ancien code  |
 | CI (`ci`, `e2e`, Semgrep)                                | `59adbb0` | réussi                                  |
+| Tests unitaires : core 198, app 224, pont 67, scripts 60 | 0.8.0     | réussis                                 |
+| e2e en local                                             | 0.8.0     | 31 réussis, 3 ignorés (captures)        |
+| Test SQL 23, PostgreSQL 16 local                         | 0.8.0     | réussi                                  |
+
+Tests SQL 02 et 08 en échec en local le 28/12/2026 (`BUSINESS_AT_OUT_OF_RANGE`) : leurs dates fixes
+sont trop anciennes. Non comparé avec l'ancien code.
 
 Un échec isolé de `sale.spec.ts:171` (touche Échap sur la feuille de paiement) a été vu une fois
 pendant la PR #49. Non reproduit en 88 répétitions, cause inconnue.
@@ -103,6 +124,10 @@ Essais selon `docs/BASCULE.md` : jamais de ticket d'essai sur `CHAUMONT-01`, ses
 immuables. Utiliser `TEST-01`.
 
 0. [x] Fusionner la PR #53, puis lancer `deploy-supabase.yml` : fait le 23/12/2026, sans migration.
+       Version 0.8.0 : [ ] fusionner la PR, [ ] lancer `deploy-supabase.yml` aussitôt (migrations
+       `20261228100000` et `20261228100100`), [ ] vérifier Netlify. Tant que la table manque, la caisse
+       affiche « contrôle impossible » et le Z passe sans contrôle carte et chèques.
+
 1. [ ] PC comptoir, caisse à l'arrêt : installer le pont 0.2.2 avec `windows-install.ps1`. Attendu :
        `Pont TPE 0.2.2 en service.`
 2. [ ] Chaque caisse : cliquer sur « Mettre à jour » dans le bandeau de nouvelle version.

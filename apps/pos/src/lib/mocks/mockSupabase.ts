@@ -5,6 +5,11 @@ import type { PosCashMovement, PosClosing, PosSession, TransactionFull } from '@
 import { MOCK_REGISTER, MOCK_SETTINGS, MOCK_USER } from './mockData';
 import { mockDepositsCashNet, mockSessionDepositFigures } from './mockDeposits';
 import { isMockOffline } from './mockNetwork';
+import {
+  mockCorrectPayment,
+  mockCorrectionsCashNet,
+  mockSessionCorrections,
+} from './mockPaymentCorrections';
 import { mockSave, mockState } from './mockStore';
 
 /** Échec réseau tel que renvoyé par supabase-js (pas d'exception, `error.message` du `fetch`). */
@@ -213,7 +218,8 @@ async function rpc(name: string, params: Record<string, unknown> = {}): Promise<
         session.opening_float_cents +
         (breakdown['cash'] ?? 0) +
         mockMovementsNet(session.id) +
-        mockDepositsCashNet(session.id);
+        mockDepositsCashNet(session.id) +
+        mockCorrectionsCashNet(session.id);
       const counted = Number(params['p_counted_cash_cents'] ?? 0);
       const closed: PosSession = {
         ...session,
@@ -283,7 +289,8 @@ async function rpc(name: string, params: Record<string, unknown> = {}): Promise<
               cashIn -
               (f.change_cents ?? 0) +
               mockMovementsNet(session.id) +
-              mockDepositsCashNet(session.id),
+              mockDepositsCashNet(session.id) +
+              mockCorrectionsCashNet(session.id),
             movements: st.cashMovements
               .filter((m) => m.session_id === session.id)
               .map(({ kind, amount_cents, reason, reference, created_at }) => ({
@@ -295,6 +302,18 @@ async function rpc(name: string, params: Record<string, unknown> = {}): Promise<
               })),
           },
           deposits: mockSessionDepositFigures(session.id),
+          payment_corrections: {
+            cash_net_cents: mockCorrectionsCashNet(session.id),
+            items: mockSessionCorrections(session.id).map((c) => ({
+              ticket_number: c.ticket_number,
+              from_method: c.from_method,
+              to_method: c.to_method,
+              amount_cents: c.amount_cents,
+              reason: c.reason,
+              reference: c.reference,
+              created_at: c.created_at,
+            })),
+          },
           grand_total_perpetual_cents: lastDailyGrandTotal() + f.total_ttc_cents,
         },
       });
@@ -329,6 +348,10 @@ async function rpc(name: string, params: Record<string, unknown> = {}): Promise<
       st.events.push({ type: 'cash_movement', payload: movement, at: movement.created_at });
       mockSave();
       return ok({ movement, idempotent_replay: false });
+    }
+    case 'pos_correct_payment_method': {
+      const r = mockCorrectPayment(params);
+      return 'error' in r ? fail(r.error) : ok(r);
     }
     case 'pos_log_event': {
       st.events.push({
@@ -415,6 +438,10 @@ function from(table: string) {
         .map((a) => ({ ...a }) as unknown as Record<string, unknown>);
     else if (table === 'pos_deposits')
       rows = mockState().deposits.map((d) => ({ ...d }) as unknown as Record<string, unknown>);
+    else if (table === 'pos_payment_corrections')
+      rows = mockState().paymentCorrections.map(
+        (c) => ({ ...c }) as unknown as Record<string, unknown>,
+      );
     else if (table === 'pos_cash_movements')
       rows = mockState().cashMovements.map((m) => ({ ...m }) as unknown as Record<string, unknown>);
     else return fail(`table mock inconnue : ${table}`);

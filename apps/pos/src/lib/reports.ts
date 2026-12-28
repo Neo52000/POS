@@ -16,6 +16,7 @@ import type {
   PosCashMovement,
   PosClosing,
   PosDeposit,
+  PosPaymentCorrection,
   PosSession,
   XReportResult,
 } from '@/types/pos';
@@ -61,7 +62,11 @@ export function cashMovementVoucher(
 /** Lecture X serveur (`pos_x_report`) → rapport imprimable. */
 export function xReport(x: XReportResult, operatorEmail?: string | null): ReportPayload {
   return buildReport(
-    { ...x.figures, payments: normalizePaymentFigures(x.figures.payments) },
+    {
+      ...x.figures,
+      payments: normalizePaymentFigures(x.figures.payments),
+      payment_corrections: x.figures.payment_corrections?.items ?? null,
+    },
     {
       kind: 'X',
       register_code: x.register_code,
@@ -89,6 +94,8 @@ export function closingReport(
     movements?: readonly PosCashMovement[];
     /** Acomptes de la session (0.6.0, hors CA) : Z1 uniquement. */
     deposits?: readonly PosDeposit[];
+    /** Corrections de moyen de paiement (0.8.0), déjà incluses dans `expected_cash_cents`. */
+    corrections?: readonly PosPaymentCorrection[];
   },
 ): ReportPayload {
   const session = opts.session && opts.session.id === closing.session_id ? opts.session : null;
@@ -136,6 +143,9 @@ export function closingReport(
         }
       : {}),
     ...(deposits ? { deposits } : {}),
+    ...(closing.period_type === 'daily' && opts.corrections && opts.corrections.length > 0
+      ? { payment_corrections: [...opts.corrections] }
+      : {}),
   };
   return buildReport(figures, {
     kind: CLOSING_REPORT_KIND[closing.period_type],

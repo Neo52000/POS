@@ -1,5 +1,6 @@
 import type {
   CashMovementKind,
+  PaymentCorrectionFigure,
   PaymentMethod,
   ReportFigures,
   TransactionKind,
@@ -194,7 +195,10 @@ export interface XReportResult {
   generated_at: string;
   register_code: string;
   session: PosSession;
-  figures: ReportFigures;
+  figures: Omit<ReportFigures, 'payment_corrections'> & {
+    /** Corrections de moyen de paiement (0.8.0) ; absent d'un serveur antérieur. */
+    payment_corrections?: { cash_net_cents: number; items: PaymentCorrectionFigure[] } | null;
+  };
 }
 
 /** `pos-closing` (Z2 / Z3 à la demande, SPEC §13.2). */
@@ -521,6 +525,33 @@ export interface PosCashMovement {
 /** `pos_record_cash_movement`. */
 export interface RecordCashMovementResult {
   movement: PosCashMovement;
+  idempotent_replay: boolean;
+}
+
+/** Correction du moyen de paiement d'un ticket (`pos_payment_corrections`, 0.8.0) : immuable, tracée au JET. */
+export interface PosPaymentCorrection {
+  id: string;
+  /** Ordre d'écriture : la dernière correction d'un paiement est en vigueur. */
+  seq: number;
+  register_id: string;
+  session_id: string;
+  transaction_id: string;
+  payment_id: string;
+  ticket_number: number | null;
+  from_method: string;
+  to_method: string;
+  /** Signé, net du rendu de monnaie. */
+  amount_cents: number;
+  reason: string;
+  reference: string | null;
+  client_correction_id: string;
+  created_by: string | null;
+  created_at: string;
+}
+
+/** `pos_correct_payment_method`. */
+export interface CorrectPaymentMethodResult {
+  correction: PosPaymentCorrection;
   idempotent_replay: boolean;
 }
 

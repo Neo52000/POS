@@ -16,6 +16,7 @@ import { Button } from '@/components/ui/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useSessionCashMovements } from '@/hooks/useCashMovements';
 import { useSessionDeposits } from '@/hooks/useDeposits';
+import { useSessionPaymentCorrections } from '@/hooks/usePaymentCorrections';
 import { usePrinter } from '@/hooks/usePrinter';
 import { useSession } from '@/hooks/useSession';
 import { describeApiError, edge } from '@/lib/edge';
@@ -212,6 +213,8 @@ function ClosingsPanel({ type }: { type: PeriodType }) {
   const movements = useSessionCashMovements(type === 'daily' ? selected?.session_id : null);
   // Z1 0.6.0 : acomptes de la session (section « Acomptes (hors chiffre d'affaires) »).
   const deposits = useSessionDeposits(type === 'daily' ? selected?.session_id : null);
+  // Z1 0.8.0 : corrections de moyen de paiement de la session.
+  const corrections = useSessionPaymentCorrections(type === 'daily' ? selected?.session_id : null);
 
   const report = useMemo(
     () =>
@@ -222,9 +225,18 @@ function ClosingsPanel({ type }: { type: PeriodType }) {
             duplicate: true,
             movements: movements.data ?? [],
             deposits: deposits.data ?? [],
+            corrections: corrections.data ?? [],
           })
         : null,
-    [selected, register, session.data, currentSession, movements.data, deposits.data],
+    [
+      selected,
+      register,
+      session.data,
+      currentSession,
+      movements.data,
+      deposits.data,
+      corrections.data,
+    ],
   );
 
   const close = useMutation({

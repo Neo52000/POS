@@ -17,7 +17,8 @@ export type ApiErrorCode =
   | 'PERIOD_NOT_ENDED'
   | 'SESSION_OPEN_IN_PERIOD'
   | 'NOTHING_TO_CLOSE'
-  | 'DELIVERY_FAILED';
+  | 'DELIVERY_FAILED'
+  | 'PAYMENT_NOT_CORRECTABLE';
 
 export class ApiError extends Error {
   constructor(
@@ -98,6 +99,8 @@ export const ERROR_MESSAGES: Record<ApiErrorCode, string> = {
     'Une session ouverte pendant cette période n’est pas clôturée : faites d’abord son Z1.',
   NOTHING_TO_CLOSE: 'Aucune activité avant la fin de cette période : rien à clôturer.',
   DELIVERY_FAILED: 'Envoi du ticket impossible.',
+  PAYMENT_NOT_CORRECTABLE:
+    'Ce règlement ne peut pas être corrigé : acompte, carte confirmée par le TPE ou montant nul.',
 };
 
 /** Message en clair pour l'UI (SPEC §5). */

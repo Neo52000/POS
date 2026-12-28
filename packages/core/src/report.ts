@@ -13,6 +13,8 @@ import { cashMovementRows, cashMovementTotals } from './cashMovement.js';
 import type { CashMovementFigure } from './cashMovement.js';
 import { depositReportRows, hasDepositActivity } from './deposit.js';
 import type { SessionDepositFigures } from './deposit.js';
+import { correctionsCashNet, paymentCorrectionRows } from './paymentCorrection.js';
+import type { PaymentCorrectionFigure } from './paymentCorrection.js';
 import { SOFTWARE_NAME } from './ticket.js';
 import type { TicketHeader } from './ticket.js';
 
@@ -110,6 +112,8 @@ export interface ReportFigures {
    * imputés sur les ventes ; les flux espèces sont déjà inclus dans `cash.expected_cash_cents`.
    */
   deposits?: SessionDepositFigures | null;
+  /** Corrections de moyen de paiement de la session (écritures additives, 0.8.0). */
+  payment_corrections?: PaymentCorrectionFigure[] | null;
   /** Grand total perpétuel (Z) ou projeté (X : dernier Z1 + période en cours). */
   grand_total_perpetual_cents?: number | null;
   /**
@@ -354,6 +358,9 @@ export function buildReport(figures: ReportFigures, ctx: ReportContext): ReportP
         value: money(dep.cash_in_cents - dep.cash_out_cents),
       });
     }
+    const correctedCash = correctionsCashNet(figures.payment_corrections ?? []);
+    if (correctedCash)
+      rows.push({ label: 'Corrections de règlement', value: money(correctedCash) });
     rows.push({ label: 'Espèces attendues', value: money(c.expected_cash_cents), bold: true });
     if (c.counted_cash_cents != null)
       rows.push({ label: 'Espèces comptées', value: money(c.counted_cash_cents) });
@@ -362,6 +369,13 @@ export function buildReport(figures: ReportFigures, ctx: ReportContext): ReportP
     sections.push({ title: 'Tiroir espèces', rows });
     if (movements.length > 0)
       sections.push({ title: "Mouvements d'espèces", rows: cashMovementRows(movements) });
+  }
+
+  if (figures.payment_corrections && figures.payment_corrections.length > 0) {
+    sections.push({
+      title: 'Corrections de moyen de paiement',
+      rows: paymentCorrectionRows(figures.payment_corrections),
+    });
   }
 
   if (hasDepositActivity(figures.deposits)) {

@@ -24,6 +24,7 @@ import {
   settlementCheck,
   settlementCheckNote,
   settlementExpected,
+  settlementOperations,
   signedMovementAmount,
 } from '@pos/core';
 import { parseEuroToCents } from '@pos/core';
@@ -44,6 +45,7 @@ import type { SettlementDeclared } from '@/components/session/SettlementCheckPan
 import { ReportPreview } from '@/components/ticket/ReportPreview';
 import { useSessionCashMovements } from '@/hooks/useCashMovements';
 import { useSessionDeposits } from '@/hooks/useDeposits';
+import { useSessionPaymentCorrections } from '@/hooks/usePaymentCorrections';
 import { usePrinter } from '@/hooks/usePrinter';
 import { updateCachedSession, useSession } from '@/hooks/useSession';
 import { useOfflineQueue } from '@/hooks/useOfflineQueue';
@@ -197,15 +199,17 @@ function ClosingResult({
   const closing = result.closing;
   const movements = useSessionCashMovements(closed.id);
   const deposits = useSessionDeposits(closed.id);
+  const corrections = useSessionPaymentCorrections(closed.id);
   // Z1 imprimé une fois les mouvements d'espèces lus (section « Mouvements d'espèces »).
   const report = useMemo(
     () =>
-      closing && !movements.isLoading && !deposits.isLoading
+      closing && !movements.isLoading && !deposits.isLoading && !corrections.isLoading
         ? closingReport(closing, {
             registerCode: register?.code ?? '',
             session: closed,
             movements: movements.data ?? [],
             deposits: deposits.data ?? [],
+            corrections: corrections.data ?? [],
           })
         : null,
     [
@@ -216,6 +220,8 @@ function ClosingResult({
       movements.data,
       deposits.isLoading,
       deposits.data,
+      corrections.isLoading,
+      corrections.data,
     ],
   );
   const printed = useRef(false);
@@ -430,15 +436,21 @@ function CloseSession({
   // (télécollecte du TPE, chèques du tiroir), tant qu'un ticket manquant peut encore être saisi.
   const settlements = useSessionSettlements(session.id);
   const sessionDeposits = useSessionDeposits(session.id);
+  const corrections = useSessionPaymentCorrections(session.id);
   const [declared, setDeclared] = useState<SettlementDeclared>(EMPTY_SETTLEMENT_DECLARED);
   const [settlementReason, setSettlementReason] = useState('');
-  const settlementUnavailable = settlements.isError || sessionDeposits.isError;
-  const expectedSettlements = useMemo(
+  const settlementUnavailable =
+    settlements.isError || sessionDeposits.isError || corrections.isError;
+  const operations = useMemo(
     () =>
-      settlements.data && sessionDeposits.data
-        ? settlementExpected(settlements.data, sessionDeposits.data)
+      settlements.data && sessionDeposits.data && corrections.data
+        ? settlementOperations(settlements.data, corrections.data, sessionDeposits.data)
         : null,
-    [settlements.data, sessionDeposits.data],
+    [settlements.data, sessionDeposits.data, corrections.data],
+  );
+  const expectedSettlements = useMemo(
+    () => (operations ? settlementExpected(operations) : null),
+    [operations],
   );
   const settlementChecks = useMemo<Array<SettlementCheck | null>>(
     () =>
@@ -619,6 +631,16 @@ function CloseSession({
         reason={settlementReason}
         onReasonChange={setSettlementReason}
         stale={stale}
+        sessionId={session.id}
+        operations={operations ?? []}
+        parkedTotals={parked.map((p) => p.total_ttc_cents)}
+        correctDisabledReason={
+          offline
+            ? 'Hors ligne : correction impossible sans le serveur'
+            : training
+              ? 'Mode formation : aucune correction enregistrée'
+              : null
+        }
       />
       <CashCountGrid counts={counts} onChange={setCounts} />
       <label className="flex flex-col gap-1.5 text-sm text-muted">
