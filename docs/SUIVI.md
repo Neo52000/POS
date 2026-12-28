@@ -11,23 +11,24 @@ les opérations carte et chèques en écart à la clôture (0.8.0), montant enca
 
 ## Où on en est
 
-| Élément                                 | État                                                                           |
-| --------------------------------------- | ------------------------------------------------------------------------------ |
-| Branche par défaut                      | `claude/pos-nf525-papeterie-lkcvsl`, commit `6c4791d` (il n'y a pas de `main`) |
-| Branche de travail                      | `claude/keen-turing-b15cw3`                                                    |
-| PR #49 (fiabilité)                      | fusionnée, `162fe81`                                                           |
-| PR #50 (déploiement TPE)                | fusionnée, `00b764d`                                                           |
-| PR #51 (suivi)                          | fusionnée, `404531a`                                                           |
-| PR #52 (points connus)                  | fusionnée, `734e0bd`                                                           |
-| PR #53 (panne Fiskaly)                  | fusionnée, `59adbb0`                                                           |
-| PR #54 (suivi)                          | fusionnée, `fdccc65`                                                           |
-| PR #55 (0.8.0, écarts carte et chèques) | fusionnée, `b59e9b3`                                                           |
-| PR #56 (suivi)                          | fusionnée, `be09a2b`                                                           |
-| PR #57 (0.9.0, montant encaissé)        | fusionnée, `6c4791d`                                                           |
-| Caisse (Netlify)                        | `6c4791d` publié en production le 28/12/2026 à 11:05 UTC                       |
-| Edge Functions (Pos)                    | à jour sur `6c4791d`, `deploy-supabase.yml` le 28/12/2026 à 11:07 UTC          |
-| Base Pos                                | à jour, `20261229100000` et `20261229100100` comprises (0.9.0)                 |
-| Pont TPE                                | paquet 0.2.2 prêt, **installation sur le PC comptoir non confirmée**           |
+| Élément                                 | État                                                                                                |
+| --------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| Branche par défaut                      | `claude/pos-nf525-papeterie-lkcvsl`, commit `ddc4ed6` (il n'y a pas de `main`)                      |
+| Branche de travail                      | `claude/keen-turing-b15cw3`                                                                         |
+| PR #49 (fiabilité)                      | fusionnée, `162fe81`                                                                                |
+| PR #50 (déploiement TPE)                | fusionnée, `00b764d`                                                                                |
+| PR #51 (suivi)                          | fusionnée, `404531a`                                                                                |
+| PR #52 (points connus)                  | fusionnée, `734e0bd`                                                                                |
+| PR #53 (panne Fiskaly)                  | fusionnée, `59adbb0`                                                                                |
+| PR #54 (suivi)                          | fusionnée, `fdccc65`                                                                                |
+| PR #55 (0.8.0, écarts carte et chèques) | fusionnée, `b59e9b3`                                                                                |
+| PR #56 (suivi)                          | fusionnée, `be09a2b`                                                                                |
+| PR #57 (0.9.0, montant encaissé)        | fusionnée, `6c4791d`                                                                                |
+| PR #58 (test Échap, suivi)              | fusionnée, `ddc4ed6`                                                                                |
+| Caisse (Netlify)                        | `ddc4ed6` publié en production le 28/12/2026 à 12:46 UTC, application identique à `6c4791d` (0.9.0) |
+| Edge Functions (Pos)                    | à jour sur `6c4791d`, `deploy-supabase.yml` le 28/12/2026 à 11:07 UTC                               |
+| Base Pos                                | à jour, `20261229100000` et `20261229100100` comprises (0.9.0)                                      |
+| Pont TPE                                | paquet 0.2.2 prêt, **installation sur le PC comptoir non confirmée**                                |
 
 ## Fait
 
@@ -79,6 +80,11 @@ les opérations carte et chèques en écart à la clôture (0.8.0), montant enca
   ticket par `pos_correct_payment_amount`, tracé au JET et imprimé sur les X et Z. Règles :
   `docs/SPEC.md` §17.1.
 
+**PR #58 (test et suivi)**
+
+- Test e2e de la touche Échap rendu fiable. Ni la caisse, ni la base, ni les fonctions ne changent :
+  pas de `deploy-supabase.yml` à lancer.
+
 ## Décisions
 
 - Moyen de paiement erroné : correction ajoutée au ticket, jamais de modification du paiement
@@ -126,6 +132,8 @@ les opérations carte et chèques en écart à la clôture (0.8.0), montant enca
 | Tests unitaires : core 201, app 224, pont 67, scripts 60 | 0.9.0     | réussis                                 |
 | e2e en local                                             | 0.9.0     | 32 réussis, 3 ignorés (captures)        |
 | Tests SQL 23 et 24, PostgreSQL 16 local                  | 0.9.0     | réussis                                 |
+| CI (`ci`, `e2e`, Semgrep)                                | `6c4791d` | réussi, `e2e` à la relance              |
+| CI (`ci`, `e2e`, Semgrep)                                | `ddc4ed6` | réussi                                  |
 
 Tests SQL 02 et 08 en échec en local le 28/12/2026 (`BUSINESS_AT_OUT_OF_RANGE`) : leurs dates fixes
 sont trop anciennes. Non comparé avec l'ancien code.
@@ -135,10 +143,12 @@ pendant la PR #49, puis deux fois de suite sur `6c4791d`, alors que le même cod
 Cause probable : Radix n'écoute Échap que quelques images après l'affichage de la feuille. Un appui
 envoyé dans les deux premières images est perdu (reproduit en local, 9 fois sur 9), un second appui
 ferme la feuille. À partir de 20 ms, tout passe. Le test appuie donc de nouveau si la feuille reste
-ouverte. La caisse n'est pas modifiée.
+ouverte (PR #58). La caisse n'est pas modifiée. La relance sur `6c4791d` a réussi sans changement de
+code, et `e2e` passe sur `ddc4ed6`. Lien entre cette cause et l'échec en CI non prouvé.
 
 **Jamais testé** : vrai Windows avec PowerShell 5.1, vrai TPE, pont en HTTPS, commandes Linux du
-README du pont, appel en production des Edge Functions modifiées.
+README du pont, appel en production des Edge Functions modifiées,
+correction du moyen ou du montant sur une vraie clôture.
 
 ## Prochaines actions
 
@@ -147,16 +157,18 @@ immuables. Utiliser `TEST-01`.
 
 0. [x] Fusionner la PR #53, puis lancer `deploy-supabase.yml` : fait le 23/12/2026, sans migration.
        Version 0.8.0 : [x] PR #55 fusionnée, [x] base et fonctions déployées, [x] Netlify vérifié, le
-       28/12/2026. [ ] Cliquer « Mettre à jour » sur chaque caisse, [ ] contrôler la liste carte et
-       chèques sur une vraie clôture.
+       28/12/2026.
        Version 0.9.0 : [x] PR #57 fusionnée, [x] « Supabase Preview » terminé, [x] base et fonctions
-       déployées, [x] Netlify vérifié, le 28/12/2026. [ ] « Mettre à jour » sur chaque caisse,
-       [ ] corriger l'écart de 2,18 € de la session n°50, encore ouverte, après contrôle du ticket de
-       télécollecte.
+       déployées, [x] Netlify vérifié, le 28/12/2026.
+       Reste en boutique, dans cet ordre :
+       [ ] cliquer « Mettre à jour » sur chaque caisse pas encore en 0.9.0,
+       [ ] session n°50, si elle est encore ouverte : comparer la liste carte au ticket de télécollecte,
+       corriger le montant de la ligne qui explique les 2,18 €, vérifier que l'écart tombe à zéro, puis
+       clôturer.
 
 1. [ ] PC comptoir, caisse à l'arrêt : installer le pont 0.2.2 avec `windows-install.ps1`. Attendu :
        `Pont TPE 0.2.2 en service.`
-2. [ ] Chaque caisse : cliquer sur « Mettre à jour » dans le bandeau de nouvelle version.
+2. [ ] Chaque caisse : version 0.9.0 en service (bandeau « Mettre à jour », voir l'action 0).
 3. [ ] Caisse, Réglages, « Tester la connexion ». Attendu : `OK · v0.2.2`.
 4. [ ] Vrai TPE, paiement de 1 € envoyé directement au pont : `docs/TPE-CAISSE-AP.md` §6. Noter les
        trames au §8 du même document.
@@ -169,7 +181,7 @@ En cas d'échec du pont : relancer le script avec `-Rollback`.
 
 ## Blocages
 
-Aucun côté code. Les actions 1 à 6 demandent un accès au PC comptoir, aux caisses et au TPE.
+Aucun côté code. Les actions 0 à 6 demandent un accès au PC comptoir, aux caisses et au TPE.
 
 ## Points connus, non traités
 
