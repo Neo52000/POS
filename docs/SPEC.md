@@ -514,11 +514,21 @@ l'imprimante. Mise en service : `docs/IMPRIMANTE-STAR-MPOP.md`.
   503, 504) : même règle, aucune tentative consommée après la première. Une panne longue ne passe
   donc jamais un ticket en `failed`. Les autres erreurs (rejet du ticket, 403, 500, réponse sans
   signature) sont comptées : `failed` à la 50ᵉ, puis la caisse passe au ticket suivant.
+- Réponse perdue (v0.10.0) : l'enregistrement Fiskaly porte l'identifiant du ticket, le même à
+  chaque essai. Dès le deuxième essai, le client lit d'abord cet enregistrement : déjà signé avec la
+  même empreinte, sa signature est reprise sans nouvel envoi ; empreinte différente, erreur 409
+  comptée comme un rejet. Chemins et format à confirmer sur l'environnement TEST de Fiskaly
+  (`docs/BASCULE.md`, J-5).
+- Tickets `failed` (v0.10.0) : Réglages, « Signatures Fiskaly » (admin), compte par caisse
+  (`pos_signature_backlog`) et remise en file avec motif d'au moins 10 caractères
+  (`pos_requeue_failed_signatures`, JET `signature_requeued`). Le contenu et le hash du ticket ne
+  changent pas, `pos-sign-pending` le signe ensuite.
 - Défense en base : `pos_mark_signature(…, 'signed', …)` sur une caisse `live` avec une signature
   simulée (`pos_signature_is_mock` : record `mock-…`, payload `mock: true` ou `mode: 'mock'`) →
   `FISKALY_MOCK_FOR_LIVE_REGISTER`, ticket inchangé.
-- Tests : `scripts/fiskaly/config.test.ts`, `scripts/fiskaly/unavailable.test.ts` (Vitest),
-  `scripts/sql-tests/pos/13_fiskaly_live_guard.sql`.
+- Tests : `scripts/fiskaly/config.test.ts`, `scripts/fiskaly/unavailable.test.ts`,
+  `scripts/fiskaly/lostResponse.test.ts` (Vitest), `scripts/sql-tests/pos/13_fiskaly_live_guard.sql`,
+  `scripts/sql-tests/pos/26_requeue_signatures.sql`.
 
 ### 14.2 Clôture Z journalière garantie (lot 2)
 
@@ -682,7 +692,7 @@ partie par le moyen de paiement `deposit` (« Acompte »).
 | Facture A4          | lignes « Acompte versé ACP-… » en négatif puis « Net réglé ce jour » ; facture d'acompte : « Acompte non soumis à TVA — TVA exigible à la livraison »                                                                                                                                                                                                                                                                                                                                                                                           |
 | Pont TPE            | schéma ticket : moyen `deposit` accepté (mise à jour du pont nécessaire pour imprimer un ticket de solde)                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 
-## 17. Détail et correction des règlements carte et chèques (v0.8.0, v0.9.0)
+## 17. Détail et correction des règlements carte et chèques (v0.8.0 à v0.10.0)
 
 Un ticket saisi avec le mauvais moyen de paiement crée un écart au contrôle de clôture (§12.7) et
 l'écart inverse dans le tiroir. L'opérateur voit les opérations, puis corrige le moyen. La
@@ -697,7 +707,7 @@ correction **s'ajoute** au ticket, elle ne le modifie pas.
 | Espèces attendues | X et Z1 : … + corrections vers les espèces − corrections depuis les espèces (`pos_session_correction_figures`)                                                                                                                                                                                                                     |
 | Rapports X / Z1   | `figures.payment_corrections` ; section « Corrections de moyen de paiement ». `payments_breakdown` garde les moyens d'origine                                                                                                                                                                                                      |
 | PWA, clôture      | par moyen : liste des opérations de la session, ouverte d'office en cas d'écart ; pistes au montant exact de l'écart (autre moyen, moyen erroné, double débit, ticket en attente) ; bouton « Corriger ». Indisponible hors ligne et en mode formation                                                                              |
-| Limites           | une vente carte sans ticket ne se corrige pas ainsi : motif au Z, puis ticket manquant dans la session suivante. Un acompte se corrige depuis l'écran Acomptes. La synchronisation vers ma-papeterie (`pos-sales-sync`) envoie les moyens d'origine                                                                                |
+| Limites           | une opération absente de la liste s'ajoute (§17.2). Un acompte se corrige depuis l'écran Acomptes. La synchronisation vers ma-papeterie (`pos-sales-sync`) envoie les moyens d'origine                                                                                                                                             |
 
 ### 17.1 Montant encaissé (v0.9.0)
 
@@ -715,6 +725,26 @@ change pas. Si c'est le ticket qui est faux : remboursement puis nouvelle vente.
 | Rapports X / Z1 | `figures.payment_corrections.amounts` et `amount_net_cents` ; section « Corrections de montant encaissé » avec le total « Écart avec les tickets ». Total TTC, TVA et `payments_breakdown` inchangés                                                                                                                          |
 | PWA, clôture    | « Corriger » propose « Moyen de paiement » ou « Montant encaissé » ; sans piste au montant exact, l'écran invite à comparer la liste au ticket de télécollecte                                                                                                                                                                |
 
+### 17.2 Opérations manquantes (v0.10.0)
+
+Une ligne du TPE ou un chèque absent de la liste s'ajoute depuis le contrôle de clôture, bouton
+« Ajouter une opération manquante ». L’opérateur choisit d'abord la nature.
+
+| Cas                                          | Effet                                                                                                                                                                 |
+| -------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Vente faite, ticket oublié (session du jour) | un vrai ticket est créé, règlement carte en saisie manuelle ou chèque, sans relancer le TPE : chiffre d'affaires et TVA complets                                      |
+| Vente faite, ticket oublié (session périmée) | ligne `vente_sans_ticket` pour équilibrer le contrôle ; le ticket se fait dans la session suivante, avec une ligne `regularisation` négative (« Déjà comptée avant ») |
+| Encaissement sans vente                      | ligne `hors_vente`, sans chiffre d'affaires ni TVA                                                                                                                    |
+
+| Élément         | Règle                                                                                                                                                                                                                                                                                                      |
+| --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Table           | `pos_settlement_additions` : `method` (`cb`, `cheque`), `nature`, `amount_cents` (≠ 0), `reason` (1–200 car.), `reference` (≤ 60, obligatoire pour un chèque), `cancels_addition_id` unique, `client_addition_id` unique, `event_id` (JET) ; mêmes interdictions et même RLS que `pos_payment_corrections` |
+| Écriture        | `pos_add_settlement_operation`, `pos_cancel_settlement_addition` (ligne inverse, motif) : session ouverte, idempotentes, JET `settlement_addition`                                                                                                                                                         |
+| Refus           | `VALIDATION`, `SESSION_NOT_OPEN` ; `vente_sans_ticket` refusée tant que la session accepte les ventes                                                                                                                                                                                                      |
+| Rapports X / Z1 | `figures.payment_corrections.additions` et `addition_net_cents` ; section « Carte et chèques sans ticket ». Total TTC, TVA, `payments_breakdown` et grand total inchangés                                                                                                                                  |
+| Limites         | indisponible hors ligne et en mode formation                                                                                                                                                                                                                                                               |
+
 Tests : `scripts/sql-tests/pos/23_payment_corrections.sql`,
 `scripts/sql-tests/pos/24_payment_amount_corrections.sql`,
+`scripts/sql-tests/pos/25_settlement_additions.sql`,
 `packages/core/src/paymentCorrection.test.ts`, `apps/pos/e2e/settlement-check.spec.ts`.

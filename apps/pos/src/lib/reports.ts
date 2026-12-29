@@ -19,6 +19,7 @@ import type {
   PosPaymentAmountCorrection,
   PosPaymentCorrection,
   PosSession,
+  PosSettlementAddition,
   XReportResult,
 } from '@/types/pos';
 
@@ -68,6 +69,7 @@ export function xReport(x: XReportResult, operatorEmail?: string | null): Report
       payments: normalizePaymentFigures(x.figures.payments),
       payment_corrections: x.figures.payment_corrections?.items ?? null,
       payment_amount_corrections: x.figures.payment_corrections?.amounts ?? null,
+      settlement_additions: x.figures.payment_corrections?.additions ?? null,
     },
     {
       kind: 'X',
@@ -100,6 +102,8 @@ export function closingReport(
     corrections?: readonly PosPaymentCorrection[];
     /** Montants encaissés différents du ticket (0.9.0), hors chiffre d'affaires. */
     amountCorrections?: readonly PosPaymentAmountCorrection[];
+    /** Carte et chèques sans ticket (0.10.0), hors chiffre d'affaires. */
+    additions?: readonly PosSettlementAddition[];
   },
 ): ReportPayload {
   const session = opts.session && opts.session.id === closing.session_id ? opts.session : null;
@@ -154,6 +158,9 @@ export function closingReport(
     opts.amountCorrections &&
     opts.amountCorrections.length > 0
       ? { payment_amount_corrections: [...opts.amountCorrections] }
+      : {}),
+    ...(closing.period_type === 'daily' && opts.additions && opts.additions.length > 0
+      ? { settlement_additions: [...opts.additions] }
       : {}),
   };
   return buildReport(figures, {

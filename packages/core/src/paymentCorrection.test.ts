@@ -8,6 +8,8 @@ import {
   type PaymentAmountCorrectionRecord,
   type PaymentCorrectionRecord,
   type SettlementPaymentRecord,
+  settlementAdditionRows,
+  type SettlementAdditionRecord,
 } from './paymentCorrection.js';
 import { formatEurCents } from './money.js';
 import { buildReport, type ReportFigures } from './report.js';
@@ -213,5 +215,74 @@ describe('corrections de moyen de paiement', () => {
     expect(rows[1]?.label).toContain('vers');
     expect(rows[6]).toMatchObject({ value: formatEurCents(118), bold: true });
     expect(paymentAmountCorrectionRows([])).toEqual([]);
+  });
+});
+
+const add = (
+  id: string,
+  seq: number,
+  amount_cents: number,
+  extra: Partial<SettlementAdditionRecord> = {},
+): SettlementAdditionRecord => ({
+  id,
+  seq,
+  method: 'cb',
+  nature: 'hors_vente',
+  amount_cents,
+  reason: 'Facture réglée sur le TPE',
+  created_at: '2026-12-29T15:00:00Z',
+  ...extra,
+});
+
+describe('opérations ajoutées au contrôle', () => {
+  it('entre dans l’attendu de son moyen, avec son signe', () => {
+    const ops = settlementOperations(
+      [pay('a')],
+      [],
+      [],
+      [],
+      [
+        add('x', 1, 2500),
+        add('y', 2, -300, { nature: 'regularisation' }),
+        add('z', 3, 4000, { method: 'cheque', reference: '0012345' }),
+      ],
+    );
+    const expected = settlementExpected(ops);
+    expect(expected.cb).toMatchObject({ amount_cents: 1000 + 2500 - 300, count: 3 });
+    expect(expected.cheque).toMatchObject({ amount_cents: 4000, count: 1 });
+    expect(ops.find((o) => o.id === 'x')).toMatchObject({
+      source: 'addition',
+      label: 'Encaissement hors vente',
+      lock: 'addition',
+    });
+  });
+
+  it('un ajout annulé et son annulation ne sont plus à pointer', () => {
+    const ops = settlementOperations(
+      [],
+      [],
+      [],
+      [],
+      [add('x', 1, 2500), add('y', 2, -2500, { cancels_addition_id: 'x' })],
+    );
+    expect(ops).toEqual([]);
+  });
+
+  it('n’est jamais proposé comme cause d’un écart', () => {
+    const ops = settlementOperations([], [], [], [], [add('x', 1, 2500)]);
+    expect(varianceHints(ops, 'cb', 2500)).toEqual([]);
+    expect(varianceHints(ops, 'cb', -2500)).toEqual([]);
+  });
+
+  it('imprime chaque ajout, annulation comprise, et le total', () => {
+    const rows = settlementAdditionRows([
+      add('x', 1, 2500, { reference: 'F-12' }),
+      add('y', 2, -2500, { cancels_addition_id: 'x', reason: 'Saisi deux fois' }),
+    ]);
+    expect(rows).toHaveLength(7);
+    expect(rows[2]?.label).toContain('réf. F-12');
+    expect(rows[4]?.label).toContain('Annulation : Encaissement hors vente');
+    expect(rows[6]).toMatchObject({ value: formatEurCents(0), bold: true });
+    expect(settlementAdditionRows([])).toEqual([]);
   });
 });

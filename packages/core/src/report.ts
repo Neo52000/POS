@@ -17,10 +17,12 @@ import {
   correctionsCashNet,
   paymentAmountCorrectionRows,
   paymentCorrectionRows,
+  settlementAdditionRows,
 } from './paymentCorrection.js';
 import type {
   PaymentAmountCorrectionFigure,
   PaymentCorrectionFigure,
+  SettlementAdditionFigure,
 } from './paymentCorrection.js';
 import { SOFTWARE_NAME } from './ticket.js';
 import type { TicketHeader } from './ticket.js';
@@ -123,6 +125,8 @@ export interface ReportFigures {
   payment_corrections?: PaymentCorrectionFigure[] | null;
   /** Montants encaissés différents du ticket (écritures additives, 0.9.0) : hors chiffre d'affaires. */
   payment_amount_corrections?: PaymentAmountCorrectionFigure[] | null;
+  /** Opérations carte / chèque ajoutées au contrôle, sans ticket. */
+  settlement_additions?: SettlementAdditionFigure[] | null;
   /** Grand total perpétuel (Z) ou projeté (X : dernier Z1 + période en cours). */
   grand_total_perpetual_cents?: number | null;
   /**
@@ -391,6 +395,13 @@ export function buildReport(figures: ReportFigures, ctx: ReportContext): ReportP
     sections.push({
       title: 'Corrections de montant encaissé',
       rows: paymentAmountCorrectionRows(figures.payment_amount_corrections),
+    });
+  }
+
+  if (figures.settlement_additions && figures.settlement_additions.length > 0) {
+    sections.push({
+      title: 'Carte et chèques sans ticket',
+      rows: settlementAdditionRows(figures.settlement_additions),
     });
   }
 

@@ -4,6 +4,8 @@ import type {
   PaymentCorrectionFigure,
   PaymentMethod,
   ReportFigures,
+  SettlementAdditionFigure,
+  SettlementAdditionRecord,
   TransactionKind,
   VatBreakdownEntry,
 } from '@pos/core';
@@ -196,13 +198,21 @@ export interface XReportResult {
   generated_at: string;
   register_code: string;
   session: PosSession;
-  figures: Omit<ReportFigures, 'payment_corrections' | 'payment_amount_corrections'> & {
-    /** Corrections de moyen (0.8.0) et de montant (0.9.0) ; absent d'un serveur antérieur. */
+  figures: Omit<
+    ReportFigures,
+    'payment_corrections' | 'payment_amount_corrections' | 'settlement_additions'
+  > & {
+    /**
+     * Corrections de moyen (0.8.0), de montant (0.9.0) et opérations sans ticket (0.10.0) ; absent
+     * d'un serveur antérieur.
+     */
     payment_corrections?: {
       cash_net_cents: number;
       items: PaymentCorrectionFigure[];
       amount_net_cents?: number;
       amounts?: PaymentAmountCorrectionFigure[];
+      addition_net_cents?: number;
+      additions?: SettlementAdditionFigure[];
     } | null;
   };
 }
@@ -590,6 +600,25 @@ export interface CorrectPaymentAmountResult {
   idempotent_replay: boolean;
 }
 
+/**
+ * Carte ou chèque ajouté au contrôle de clôture (`pos_settlement_additions`, 0.10.0) : aucun ticket,
+ * hors chiffre d'affaires, append-only. Une annulation est une ligne inverse liée.
+ */
+export interface PosSettlementAddition extends SettlementAdditionRecord {
+  register_id: string;
+  session_id: string;
+  reference: string | null;
+  cancels_addition_id: string | null;
+  client_addition_id: string;
+  created_by: string | null;
+}
+
+/** `pos_add_settlement_operation`, `pos_cancel_settlement_addition`. */
+export interface SettlementAdditionResult {
+  addition: PosSettlementAddition;
+  idempotent_replay: boolean;
+}
+
 /** Acompte (`pos_deposits`, 0.6.0) : hors chiffre d'affaires, immuable, tracé au JET. */
 export interface PosDeposit {
   id: string;
@@ -646,4 +675,15 @@ export interface RefundDepositInput {
   reference?: string | null;
   tpe_response?: unknown;
   manual_fallback?: boolean;
+}
+
+/** Tickets non signés d'une caisse (`pos_signature_backlog`, admin, 0.10.0). */
+export interface SignatureBacklogRow {
+  register_id: string;
+  register_code: string;
+  fiskaly_env: string;
+  pending_count: number;
+  failed_count: number;
+  oldest_at: string | null;
+  last_error: string | null;
 }

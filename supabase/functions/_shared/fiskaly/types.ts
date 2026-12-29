@@ -34,6 +34,8 @@ export interface FiskalyRegister {
 /** Transaction telle que renvoyée par la RPC `pos_transaction_full` (sous-ensemble utile). */
 export interface TransactionForSigning {
   id: string;
+  /** Un essai a déjà eu lieu : l'enregistrement peut exister chez Fiskaly, le lire d'abord. */
+  retry: boolean;
   ticket_number: number;
   ticket_code: string;
   kind: 'sale' | 'refund';

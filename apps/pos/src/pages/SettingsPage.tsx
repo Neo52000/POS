@@ -4,6 +4,7 @@ import { CreditCard, KeyRound, LogOut, Printer, RefreshCw } from 'lucide-react';
 import type { TicketPayload } from '@pos/core';
 import { AppearanceSection } from '@/components/settings/AppearanceSection';
 import { ArchivesSection } from '@/components/settings/ArchivesSection';
+import { SignaturesSection } from '@/components/settings/SignaturesSection';
 import { TrainingSection } from '@/components/settings/TrainingSection';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -325,6 +326,7 @@ export function SettingsPage() {
         <AppearanceSection />
         <TrainingSection />
         <ArchivesSection />
+        <SignaturesSection />
       </div>
     </div>
   );

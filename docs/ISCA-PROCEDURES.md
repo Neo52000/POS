@@ -46,6 +46,15 @@ select id, code, label, fiskaly_env, is_active from pos_registers;
   corrige par remboursement puis nouvelle vente. Refus sur espèces et carte confirmée par le TPE.
   Preuve :
   `SELECT c.*, e.payload FROM pos_payment_amount_corrections c JOIN pos_events e ON e.id = c.event_id WHERE c.session_id = '<session>' ORDER BY c.seq;`
+- Opérations ajoutées au contrôle carte et chèques (0.10.0) : registre `pos_settlement_additions`
+  immuable, motif obligatoire, JET `settlement_addition`, annulation par ligne inverse. Elles
+  expliquent un encaissement sans ticket ; chiffre d'affaires et TVA inchangés. Une vente oubliée
+  reçoit toujours un ticket. Une ligne `vente_sans_ticket` sans ligne `regularisation` dans une
+  session suivante est donc à justifier. Preuve :
+  `SELECT a.*, e.payload FROM pos_settlement_additions a JOIN pos_events e ON e.id = a.event_id WHERE a.session_id = '<session>' ORDER BY a.seq;`
+- Remise en file des signatures en échec (0.10.0) : admin, motif obligatoire, JET
+  `signature_requeued`. Seul l'état de signature change, jamais le ticket ni son hash. Preuve :
+  `SELECT * FROM pos_events WHERE event_type = 'signature_requeued' ORDER BY created_at;`
 - `TRUNCATE` interdit par trigger sur toutes les tables fiscales (même `service_role`, privilège
   retiré) ; compteurs `pos_counters` modifiables uniquement par `+1`, jamais supprimés (0.4.0).
 - Paramétrage fiscal (`pos_settings`, `pos_registers`) : écriture uniquement par RPC admin avec

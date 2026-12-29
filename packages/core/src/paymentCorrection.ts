@@ -7,6 +7,9 @@
  * Montant encaissé (0.9.0) : montant mal tapé sur le TPE, chèque d'un autre montant. Même principe
  * (`pos_payment_amount_corrections`) : le ticket garde son montant, le montant réellement encaissé
  * est tracé à côté et sert au contrôle carte / chèques.
+ * Opération ajoutée (0.10.0) : la banque a une opération que la caisse n'a pas. L'ajout
+ * (`pos_settlement_additions`) complète l'attendu du contrôle, sans toucher au chiffre d'affaires ;
+ * une vente oubliée passe par un vrai ticket tant que la session accepte des ventes.
  */
 import { formatEurCents } from './money.js';
 import { formatParisDateTime } from './report.js';
@@ -54,6 +57,39 @@ export interface PaymentAmountCorrectionRecord extends PaymentAmountCorrectionFi
   seq: number;
 }
 
+export const SETTLEMENT_ADDITION_NATURES = [
+  'vente_sans_ticket',
+  'hors_vente',
+  'regularisation',
+] as const;
+export type SettlementAdditionNature = (typeof SETTLEMENT_ADDITION_NATURES)[number];
+
+export const SETTLEMENT_ADDITION_LABELS: Record<SettlementAdditionNature, string> = {
+  vente_sans_ticket: 'Vente sans ticket',
+  hors_vente: 'Encaissement hors vente',
+  regularisation: 'Déjà compté avant',
+};
+
+export interface SettlementAdditionFigure {
+  method: string;
+  nature: string;
+  /** Montant signé (négatif : remboursement, régularisation ou annulation d'un ajout). */
+  amount_cents: number;
+  reason: string;
+  reference?: string | null;
+  /** Ajout annulé par cette ligne. */
+  cancels_addition_id?: string | null;
+  created_at: string;
+}
+
+export interface SettlementAdditionRecord extends SettlementAdditionFigure {
+  id: string;
+  seq: number;
+}
+
+const additionLabel = (nature: string): string =>
+  (SETTLEMENT_ADDITION_LABELS as Record<string, string>)[nature] ?? nature;
+
 export interface SettlementPaymentRecord {
   id: string;
   transaction_id: string;
@@ -78,12 +114,12 @@ export interface SettlementDepositRecord {
   created_at: string;
 }
 
-export type SettlementOperationLock = 'deposit' | 'tpe_confirmed' | 'zero_amount';
+export type SettlementOperationLock = 'deposit' | 'tpe_confirmed' | 'zero_amount' | 'addition';
 
 /** Une opération encaissée (ou remboursée) pendant la session, sous son moyen en vigueur. */
 export interface SettlementOperation {
   id: string;
-  source: 'payment' | 'deposit';
+  source: 'payment' | 'deposit' | 'addition';
   at: string;
   /** « Ticket n°123 », « Acompte AC-… ». */
   label: string;
@@ -149,6 +185,7 @@ export function settlementOperations(
   corrections: readonly PaymentCorrectionRecord[] = [],
   deposits: readonly SettlementDepositRecord[] = [],
   amountCorrections: readonly PaymentAmountCorrectionRecord[] = [],
+  additions: readonly SettlementAdditionRecord[] = [],
 ): SettlementOperation[] {
   const net = netAmounts(payments);
   const lastMethod = lastByPayment(corrections);
@@ -204,6 +241,28 @@ export function settlementOperations(
       lock: 'deposit',
     });
   }
+
+  // Un ajout annulé et son annulation se compensent : ni l'un ni l'autre n'est à pointer.
+  const cancelled = new Set(additions.map((a) => a.cancels_addition_id).filter(Boolean));
+  for (const a of additions) {
+    if (a.cancels_addition_id || cancelled.has(a.id)) continue;
+    out.push({
+      id: a.id,
+      source: 'addition',
+      at: a.created_at,
+      label: additionLabel(a.nature),
+      amount_cents: Number(a.amount_cents),
+      original_amount_cents: Number(a.amount_cents),
+      original_method: a.method,
+      method: a.method,
+      reference: a.reference || null,
+      tpe_confirmed: false,
+      manual_fallback: false,
+      corrected: false,
+      amount_corrected: false,
+      lock: 'addition',
+    });
+  }
   return out.sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
 }
 
@@ -227,6 +286,8 @@ export function varianceHints(
   if (varianceCents === 0) return [];
   const hints: VarianceHint[] = [];
   for (const o of operations) {
+    // Un ajout est déjà la réponse à un écart, jamais sa cause probable.
+    if (o.lock === 'addition') continue;
     if (o.method === method) {
       if (o.amount_cents === -varianceCents)
         hints.push({ kind: 'wrong_method_here', operation: o });
@@ -293,5 +354,29 @@ export function paymentAmountCorrectionRows(
   }
   if (rows.length > 0)
     rows.push({ label: 'Écart avec les tickets', value: formatEurCents(net), bold: true });
+  return rows;
+}
+
+/** Lignes « Carte et chèques sans ticket » d'un rapport X / Z1. */
+export function settlementAdditionRows(
+  additions: readonly SettlementAdditionFigure[],
+): ReportRow[] {
+  const rows: ReportRow[] = [];
+  let net = 0;
+  for (const a of additions) {
+    net += Number(a.amount_cents);
+    rows.push({
+      label: `${formatParisDateTime(a.created_at).slice(-5)} ${methodLabel(a.method)}`,
+      value: formatEurCents(Number(a.amount_cents)),
+    });
+    rows.push({
+      label: `  ${a.cancels_addition_id ? 'Annulation : ' : ''}${additionLabel(a.nature)}`,
+    });
+    rows.push({
+      label: `  ${[a.reason, a.reference ? `réf. ${a.reference}` : null].filter(Boolean).join(' · ')}`,
+    });
+  }
+  if (rows.length > 0)
+    rows.push({ label: 'Total sans ticket', value: formatEurCents(net), bold: true });
   return rows;
 }

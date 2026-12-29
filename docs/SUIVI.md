@@ -1,34 +1,37 @@
 # Suivi du chantier
 
-État au 28/12/2026. À mettre à jour avant chaque pause ou changement de session. Au retour, vérifier
+État au 29/12/2026. À mettre à jour avant chaque pause ou changement de session. Au retour, vérifier
 l'état réel du dépôt, puis reprendre à la première étape non cochée.
 
 ## Objectif
 
 Fiabiliser la caisse (ventes, acomptes, factures, données lues) et le pont TPE, puis installer le
 pont 0.2.2 sur le PC comptoir et le valider sur le vrai TPE. Depuis le 28/12/2026 : voir et corriger
-les opérations carte et chèques en écart à la clôture (0.8.0), montant encaissé compris (0.9.0).
+les opérations carte et chèques en écart à la clôture (0.8.0), montant encaissé compris (0.9.0). Depuis le 29/12/2026 : ajouter une
+opération manquante et ne plus perdre de signature Fiskaly (0.10.0).
 
 ## Où on en est
 
-| Élément                                 | État                                                                                                |
-| --------------------------------------- | --------------------------------------------------------------------------------------------------- |
-| Branche par défaut                      | `claude/pos-nf525-papeterie-lkcvsl`, commit `ddc4ed6` (il n'y a pas de `main`)                      |
-| Branche de travail                      | `claude/keen-turing-b15cw3`                                                                         |
-| PR #49 (fiabilité)                      | fusionnée, `162fe81`                                                                                |
-| PR #50 (déploiement TPE)                | fusionnée, `00b764d`                                                                                |
-| PR #51 (suivi)                          | fusionnée, `404531a`                                                                                |
-| PR #52 (points connus)                  | fusionnée, `734e0bd`                                                                                |
-| PR #53 (panne Fiskaly)                  | fusionnée, `59adbb0`                                                                                |
-| PR #54 (suivi)                          | fusionnée, `fdccc65`                                                                                |
-| PR #55 (0.8.0, écarts carte et chèques) | fusionnée, `b59e9b3`                                                                                |
-| PR #56 (suivi)                          | fusionnée, `be09a2b`                                                                                |
-| PR #57 (0.9.0, montant encaissé)        | fusionnée, `6c4791d`                                                                                |
-| PR #58 (test Échap, suivi)              | fusionnée, `ddc4ed6`                                                                                |
-| Caisse (Netlify)                        | `ddc4ed6` publié en production le 28/12/2026 à 12:46 UTC, application identique à `6c4791d` (0.9.0) |
-| Edge Functions (Pos)                    | à jour sur `6c4791d`, `deploy-supabase.yml` le 28/12/2026 à 11:07 UTC                               |
-| Base Pos                                | à jour, `20261229100000` et `20261229100100` comprises (0.9.0)                                      |
-| Pont TPE                                | paquet 0.2.2 prêt, **installation sur le PC comptoir non confirmée**                                |
+| Élément                                            | État                                                                           |
+| -------------------------------------------------- | ------------------------------------------------------------------------------ |
+| Branche par défaut                                 | `claude/pos-nf525-papeterie-lkcvsl`, commit `90fe507` (il n'y a pas de `main`) |
+| Branche de travail                                 | `claude/keen-turing-b15cw3`                                                    |
+| PR #49 (fiabilité)                                 | fusionnée, `162fe81`                                                           |
+| PR #50 (déploiement TPE)                           | fusionnée, `00b764d`                                                           |
+| PR #51 (suivi)                                     | fusionnée, `404531a`                                                           |
+| PR #52 (points connus)                             | fusionnée, `734e0bd`                                                           |
+| PR #53 (panne Fiskaly)                             | fusionnée, `59adbb0`                                                           |
+| PR #54 (suivi)                                     | fusionnée, `fdccc65`                                                           |
+| PR #55 (0.8.0, écarts carte et chèques)            | fusionnée, `b59e9b3`                                                           |
+| PR #56 (suivi)                                     | fusionnée, `be09a2b`                                                           |
+| PR #57 (0.9.0, montant encaissé)                   | fusionnée, `6c4791d`                                                           |
+| PR #58 (test Échap, suivi)                         | fusionnée, `ddc4ed6`                                                           |
+| PR #59 (suivi)                                     | fusionnée, `90fe507`                                                           |
+| PR #60 (0.10.0, opérations manquantes, signatures) | ouverte, brouillon                                                             |
+| Caisse (Netlify)                                   | `90fe507` publié en production, application en 0.9.0                           |
+| Edge Functions (Pos)                               | à jour sur `6c4791d`, `deploy-supabase.yml` le 28/12/2026 à 11:07 UTC          |
+| Base Pos                                           | à jour, `20261229100000` et `20261229100100` comprises (0.9.0)                 |
+| Pont TPE                                           | paquet 0.2.2 prêt, **installation sur le PC comptoir non confirmée**           |
 
 ## Fait
 
@@ -85,13 +88,24 @@ les opérations carte et chèques en écart à la clôture (0.8.0), montant enca
 - Test e2e de la touche Échap rendu fiable. Ni la caisse, ni la base, ni les fonctions ne changent :
   pas de `deploy-supabase.yml` à lancer.
 
+**PR #60, version 0.10.0 (opérations manquantes, signatures)**
+
+- Clôture : « Ajouter une opération manquante » sur la carte et les chèques. Vente oubliée du jour :
+  un vrai ticket est créé. Encaissement sans vente : ligne ajoutée au contrôle, tracée au JET et
+  imprimée sur les X et Z. Règles : `docs/SPEC.md` §17.2.
+- Fiskaly : l'enregistrement porte l'identifiant du ticket à chaque essai. Après une réponse perdue,
+  la signature déjà faite est relue au lieu d'être refaite.
+- Tickets `failed` : Réglages, « Signatures Fiskaly », compte par caisse et remise en file avec motif.
+
 ## Décisions
 
 - Moyen de paiement erroné : correction ajoutée au ticket, jamais de modification du paiement
   d'origine. Refus si le TPE a confirmé la carte.
-- Montant erroné tapé sur le TPE, ou vente carte sans ticket sur une session périmée : pas de
-  correction en caisse. Motif au Z, puis ticket manquant dans la session suivante.
-
+- Opération manquante au contrôle (0.10.0) : une vente reçoit toujours un ticket. Sur une session
+  périmée, une ligne équilibre le contrôle, puis le ticket se fait dans la session suivante avec
+  « Déjà comptée avant ». Une ligne « hors vente » n'entre ni dans le chiffre d'affaires ni dans la TVA.
+- Remise en file des tickets `failed` : jamais automatique, admin et motif obligatoires. La cause se
+  corrige d'abord.
 - Erreurs Fiskaly 403 et 500 : toujours comptées dans les 50 tentatives. Elles peuvent venir du
   contenu d'un ticket, qui bloquerait sinon sa caisse sans fin.
 - Fusionner une PR peut modifier la base de production : la migration de la PR #52 était déjà en
@@ -134,6 +148,9 @@ les opérations carte et chèques en écart à la clôture (0.8.0), montant enca
 | Tests SQL 23 et 24, PostgreSQL 16 local                  | 0.9.0     | réussis                                 |
 | CI (`ci`, `e2e`, Semgrep)                                | `6c4791d` | réussi, `e2e` à la relance              |
 | CI (`ci`, `e2e`, Semgrep)                                | `ddc4ed6` | réussi                                  |
+| Tests unitaires : core 205, app 224, pont 67, scripts 67 | 0.10.0    | réussis                                 |
+| e2e en local                                             | 0.10.0    | 35 réussis, 3 ignorés (captures)        |
+| Tests SQL 22 à 26, PostgreSQL 16 local                   | 0.10.0    | réussis                                 |
 
 Tests SQL 02 et 08 en échec en local le 28/12/2026 (`BUSINESS_AT_OUT_OF_RANGE`) : leurs dates fixes
 sont trop anciennes. Non comparé avec l'ancien code.
@@ -148,7 +165,7 @@ code, et `e2e` passe sur `ddc4ed6`. Lien entre cette cause et l'échec en CI non
 
 **Jamais testé** : vrai Windows avec PowerShell 5.1, vrai TPE, pont en HTTPS, commandes Linux du
 README du pont, appel en production des Edge Functions modifiées,
-correction du moyen ou du montant sur une vraie clôture.
+correction ou ajout sur une vraie clôture, signature par le vrai service Fiskaly.
 
 ## Prochaines actions
 
@@ -160,15 +177,17 @@ immuables. Utiliser `TEST-01`.
        28/12/2026.
        Version 0.9.0 : [x] PR #57 fusionnée, [x] « Supabase Preview » terminé, [x] base et fonctions
        déployées, [x] Netlify vérifié, le 28/12/2026.
+       Version 0.10.0 : [ ] PR #60 fusionnée, [ ] « Supabase Preview » terminé, [ ] base et fonctions
+       déployées, [ ] Netlify vérifié.
        Reste en boutique, dans cet ordre :
-       [ ] cliquer « Mettre à jour » sur chaque caisse pas encore en 0.9.0,
+       [ ] cliquer « Mettre à jour » sur chaque caisse pas encore à la dernière version publiée,
        [ ] session n°50, si elle est encore ouverte : comparer la liste carte au ticket de télécollecte,
        corriger le montant de la ligne qui explique les 2,18 €, vérifier que l'écart tombe à zéro, puis
        clôturer.
 
 1. [ ] PC comptoir, caisse à l'arrêt : installer le pont 0.2.2 avec `windows-install.ps1`. Attendu :
        `Pont TPE 0.2.2 en service.`
-2. [ ] Chaque caisse : version 0.9.0 en service (bandeau « Mettre à jour », voir l'action 0).
+2. [ ] Chaque caisse : dernière version publiée en service (bandeau « Mettre à jour », voir l'action 0).
 3. [ ] Caisse, Réglages, « Tester la connexion ». Attendu : `OK · v0.2.2`.
 4. [ ] Vrai TPE, paiement de 1 € envoyé directement au pont : `docs/TPE-CAISSE-AP.md` §6. Noter les
        trames au §8 du même document.
@@ -185,7 +204,8 @@ Aucun côté code. Les actions 0 à 6 demandent un accès au PC comptoir, aux ca
 
 ## Points connus, non traités
 
-- Signature acceptée par Fiskaly mais réponse perdue : l'essai suivant crée un nouvel enregistrement
-  Fiskaly pour le même ticket (`recordId` tiré à chaque appel, `_shared/fiskaly/client.ts`). Défaut
-  ancien. À traiter avec la documentation SIGN FR, avant de passer une caisse en `live`.
-- Tickets déjà en `failed` : aucun rejeu automatique. À compter en production avant la bascule.
+- Fiskaly : chemins et format des enregistrements non confirmés avec la documentation SIGN FR, faute
+  d'accès. À vérifier sur l'environnement TEST avant de passer une caisse en `live`
+  (`docs/BASCULE.md`, J-5).
+- Tickets `failed` en production : nombre inconnu. À lire dans Réglages, « Signatures Fiskaly », une
+  fois la 0.10.0 déployée.

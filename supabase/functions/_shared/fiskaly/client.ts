@@ -32,6 +32,30 @@ const PAYMENT_TYPE_MAP: Record<string, string> = {
   transfer: 'TRANSFER',
 };
 
+function signatureOf(record: Record<string, unknown> | null): string {
+  const sig = record?.signature as { value?: string } | string | null | undefined;
+  return typeof sig === 'string' ? sig : (sig?.value ?? '');
+}
+
+function signedAtOf(record: Record<string, unknown>): string {
+  return (record.time_end as string | undefined) ?? new Date().toISOString();
+}
+
+/** Enregistrement déjà signé chez Fiskaly pour ce ticket, `null` sinon. */
+function signedRecord(
+  recordId: string,
+  tx: TransactionForSigning,
+  record: Record<string, unknown> | null,
+): FiskalySignature | null {
+  const signature = signatureOf(record);
+  if (!record || record.state !== 'FINISHED' || !signature) return null;
+  const hash = (record.metadata as { pos_hash?: string } | undefined)?.pos_hash;
+  if (hash && hash !== tx.hash) {
+    throw new FiskalyError(`Enregistrement Fiskaly ${recordId} signé avec une autre empreinte`, 409, record);
+  }
+  return { record_id: recordId, signature, signed_at: signedAtOf(record), raw: record };
+}
+
 /**
  * Client HTTP Fiskaly SIGN FR. Les chemins et corps JSON suivent la structure documentée
  * publiquement (System → Record TRANSACTION/RECEIPT) et sont à confirmer sur la doc officielle.
@@ -94,12 +118,44 @@ export class LiveFiskalyClient implements FiskalyClient {
     this.token = { access_token: data.access_token, expires_at: Date.now() + ttl };
   }
 
+  /** Lit une ressource : `null` si Fiskaly ne la connaît pas (404), toute autre erreur est levée. */
+  private async find(path: string): Promise<Record<string, unknown> | null> {
+    try {
+      return await this.request<Record<string, unknown> | null>('GET', path);
+    } catch (e) {
+      if (e instanceof FiskalyError && e.status === 404) return null;
+      throw e;
+    }
+  }
+
+  /**
+   * Écriture refusée : la ressource existe peut-être déjà (réponse perdue, essais simultanés).
+   * Rend son état chez Fiskaly, `null` si inconnu. Une panne réseau est relancée telle quelle.
+   */
+  private async afterRefusal(e: unknown, path: string): Promise<Record<string, unknown> | null> {
+    if (!(e instanceof FiskalyError) || e instanceof FiskalyUnavailableError) throw e;
+    return await this.find(path).catch(() => null);
+  }
+
   async commissionSystem(register: FiskalyRegister): Promise<string> {
-    const systemId = register.fiskaly_system_id ?? crypto.randomUUID();
-    await this.request('PUT', FISKALY_PATHS.system(systemId), {
-      metadata: { register_code: register.code, label: register.label ?? register.code },
-    });
-    await this.request('PATCH', FISKALY_PATHS.system(systemId), { state: 'COMMISSIONED' });
+    // Identifiant de la caisse : une réponse perdue ne crée pas un second System.
+    const systemId = register.fiskaly_system_id ?? register.id;
+    const path = FISKALY_PATHS.system(systemId);
+    try {
+      await this.request('PUT', path, {
+        metadata: { register_code: register.code, label: register.label ?? register.code },
+      });
+    } catch (e) {
+      const known = await this.afterRefusal(e, path);
+      if (known?.state === 'COMMISSIONED') return systemId;
+      if (!known?.state) throw e;
+    }
+    try {
+      await this.request('PATCH', path, { state: 'COMMISSIONED' });
+    } catch (e) {
+      const known = await this.afterRefusal(e, path);
+      if (known?.state !== 'COMMISSIONED') throw e;
+    }
     return systemId;
   }
 
@@ -107,18 +163,33 @@ export class LiveFiskalyClient implements FiskalyClient {
     systemId: string,
     tx: TransactionForSigning,
   ): Promise<FiskalySignature> {
-    const recordId = crypto.randomUUID();
-    // Appel 1 : intention de démarrer la transaction.
-    await this.request('PUT', FISKALY_PATHS.record(systemId, recordId), {
-      type: 'TRANSACTION',
-      state: 'ACTIVE',
-      metadata: { ticket_code: tx.ticket_code, pos_hash: tx.hash },
-    });
+    // Un ticket = un enregistrement : même identifiant à chaque essai. Une signature acceptée dont
+    // la réponse s'est perdue est relue, jamais refaite.
+    const recordId = tx.id;
+    const path = FISKALY_PATHS.record(systemId, recordId);
+    const known = tx.retry ? await this.find(path) : null;
+    const signed = signedRecord(recordId, tx, known);
+    if (signed) return signed;
+
+    // Appel 1 : intention de démarrer la transaction (déjà faite si l'enregistrement est ACTIVE).
+    if (known?.state !== 'ACTIVE') {
+      try {
+        await this.request('PUT', path, {
+          type: 'TRANSACTION',
+          state: 'ACTIVE',
+          metadata: { ticket_code: tx.ticket_code, pos_hash: tx.hash },
+        });
+      } catch (e) {
+        const existing = await this.afterRefusal(e, path);
+        const recovered = signedRecord(recordId, tx, existing);
+        if (recovered) return recovered;
+        if (existing?.state !== 'ACTIVE') throw e;
+      }
+    }
     // Appel 2 : données de la transaction (opération RECEIPT).
-    const finished = await this.request<Record<string, unknown>>(
-      'PUT',
-      FISKALY_PATHS.record(systemId, recordId),
-      {
+    let finished: Record<string, unknown>;
+    try {
+      finished = await this.request<Record<string, unknown>>('PUT', path, {
         type: 'TRANSACTION',
         state: 'FINISHED',
         operation: {
@@ -155,13 +226,15 @@ export class LiveFiskalyClient implements FiskalyClient {
           customer: tx.customer_snapshot ?? undefined,
         },
         metadata: { pos_hash: tx.hash, pos_prev_hash: tx.prev_hash ?? '' },
-      },
-    );
-    const sig = finished.signature as { value?: string } | string | undefined;
-    const signature = typeof sig === 'string' ? sig : (sig?.value ?? '');
-    const signedAt = (finished.time_end as string | undefined) ?? new Date().toISOString();
+      });
+    } catch (e) {
+      const recovered = signedRecord(recordId, tx, await this.afterRefusal(e, path));
+      if (recovered) return recovered;
+      throw e;
+    }
+    const signature = signatureOf(finished);
     if (!signature) throw new FiskalyError('Réponse Fiskaly sans signature', 502, finished);
-    return { record_id: recordId, signature, signed_at: signedAt, raw: finished };
+    return { record_id: recordId, signature, signed_at: signedAtOf(finished), raw: finished };
   }
 
   getRecord(systemId: string, recordId: string): Promise<unknown> {

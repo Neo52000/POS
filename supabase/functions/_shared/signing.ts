@@ -57,6 +57,7 @@ function toSigningInput(full: Json): TransactionForSigning {
   const t: Json = full.transaction;
   return {
     id: String(t.id),
+    retry: Number(t.signature_attempts ?? 0) > 0,
     ticket_number: Number(t.ticket_number),
     ticket_code: ticketCode(String(t.business_at), Number(t.ticket_number)),
     kind: t.kind === 'refund' ? 'refund' : 'sale',
