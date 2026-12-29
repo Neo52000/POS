@@ -239,8 +239,9 @@ clés de premier niveau de `bridge.config.json` commençant par `//` sont ignor�
   fermeture sans CB captée. Après un rechargement, la page de vente affiche « Encaissement
   interrompu » avec deux choix : **Reprendre**, qui garde le même `client_txn_id` (rejeu
   idempotent), ou **Abandonner**, qui passe par une confirmation.
-- **CB captée** : la feuille de paiement ne se ferme plus (Échap, « Retour au panier »). Seule
-  exception : un refus serveur, auquel cas le brouillon est conservé. L'abandon d'un brouillon
+- **CB captée** : la feuille de paiement ne se ferme plus (Échap, « Retour au panier »). Deux
+  exceptions, brouillon conservé : un refus serveur, ou une vente dont le total n'est pas encore
+  réglé (§12.10). L'abandon d'un brouillon
   avec CB captée exige l'enregistrement **préalable** au JET (`logEventNow`) de
   `checkout_draft_abandoned` avec le payload complet et `captured_cents`. Le remboursement se fait
   ensuite via le TPE.
@@ -297,6 +298,7 @@ hash.
 | F12 ou Ctrl+Entrée          | encaisser                                    |
 | Suppr (recherche vide)      | supprimer la dernière ligne                  |
 | 1 à 5 (feuille de paiement) | CB, espèces, chèque, chèque cadeau, virement |
+| 6 (feuille de paiement)     | paiement multiple                            |
 
 Le viewport des notifications passe de F8 à Alt+N.
 
@@ -388,6 +390,26 @@ dernier relevé ; sans relevé, il indique « Météo indisponible ». La mété
 Le classement des types de temps est identique au dashboard du site. L'analyse ventes × météo
 (historique, effet à jour de semaine égal, CA attendu à 7 jours) vit sur le dashboard admin de
 ma-papeterie.fr, qui dispose de l'historique.
+
+### 12.10 Paiement multiple (v0.11.0)
+
+Une vente se règle en plusieurs paiements, avec des moyens différents ou plusieurs fois le même
+(deux cartes par exemple). Un seul ticket est enregistré, avec tous ses règlements.
+
+- **Bouton « Paiement multiple »** (touche 6) : l'opérateur saisit le montant du prochain paiement,
+  ou partage le reste en 2, 3 ou 4, puis choisit le moyen. La dernière part prend les centimes
+  restants. Un montant nul, illisible ou supérieur au reste désactive les moyens.
+- **Raccourcis 1 à 5** : coupés pendant cette saisie. Un chiffre tapé hors du champ lancerait sinon
+  un débit sur le TPE.
+- **Espèces** : un montant reçu inférieur au reste est accepté en vente, même sans ouvrir le
+  paiement multiple. L'écran affiche ce qui restera à payer. Un remboursement garde le montant exact.
+- **CB sans paiement multiple** : tout le reste à payer, comme avant.
+- **Retrait d'un paiement** : seul son propre rendu est annulé. Une CB débitée ne se retire pas.
+- **CB débitée, total non réglé** : le retour au panier est permis, le brouillon est conservé et le
+  bandeau « CB déjà débitée » propose la reprise. Une fois le total réglé, la feuille ne se ferme
+  plus sans enregistrer.
+
+Le contrôle serveur ne change pas : somme des paiements − rendu = total TTC.
 
 ## 13. Rapports X / Z, mode formation, affichage, imprimante Star (v0.3.0)
 

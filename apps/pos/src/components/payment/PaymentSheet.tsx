@@ -9,6 +9,7 @@ import {
   Landmark,
   Loader2,
   Lock,
+  Split,
   Trash2,
   WifiOff,
 } from 'lucide-react';
@@ -57,6 +58,8 @@ import { CbPaymentDialog } from './CbPaymentDialog';
 import type { CbPaymentOutcome } from './CbPaymentDialog';
 import { ReceiptChoice } from './ReceiptChoice';
 import { ReferenceForm } from './ReferenceForm';
+import { SplitAmountPanel, WHOLE_REMAINDER, nextPaymentCents } from './SplitAmountPanel';
+import type { SplitState } from './SplitAmountPanel';
 
 export interface PaymentSheetProps {
   open: boolean;
@@ -90,6 +93,8 @@ export function PaymentSheet({
   const [payments, setPayments] = useState<AddedPayment[]>([]);
   const [change, setChange] = useState(0);
   const [mode, setMode] = useState<PaymentMethod | null>(null);
+  /** Paiement multiple : montant choisi avant le moyen. `null` : tout le reste d'un coup. */
+  const [split, setSplit] = useState<SplitState | null>(null);
   const [invoiceRequested, setInvoiceRequested] = useState(false);
   const [billingOpen, setBillingOpen] = useState(false);
   const [clientTxnId, setClientTxnId] = useState(() => uuidv4());
@@ -201,8 +206,13 @@ export function PaymentSheet({
     () => validatePayments(total, effectivePayments, change),
     [total, effectivePayments, change],
   );
-  /** Argent déjà débité par le TPE : la feuille ne peut plus être fermée sans enregistrer. */
+  /** Argent déjà débité par le TPE. */
   const hasCaptured = payments.some((p) => p.captured);
+  /**
+   * CB débitée : la feuille ne se ferme plus sans enregistrer. Exceptions en vente, brouillon
+   * conservé : refus serveur, ou ticket incomplet (le client ne règle pas la suite).
+   */
+  const lockedByCb = hasCaptured && !error && (refund !== null || remaining === 0);
   const refundBlockedOffline = offline && !!refund;
   /** Limites hors ligne atteintes : aucun nouvel encaissement (sauf CB déjà débitée). */
   const saleBlockedOffline = offline && !refund && limitState.blocked;
@@ -226,6 +236,7 @@ export function PaymentSheet({
     setPayments(draft?.payments ?? []);
     setChange(draft?.change_cents ?? 0);
     setMode(null);
+    setSplit(null);
     // Lot préparé au back-office avec facture demandée : case pré-cochée (décochable).
     setInvoiceRequested(draft?.invoice_requested ?? useCartStore.getState().invoice_hint);
     setClientTxnId(draft?.client_txn_id ?? uuidv4());
@@ -316,8 +327,8 @@ export function PaymentSheet({
   }, [result, receiptDone, onOpenChange]);
 
   /**
-   * Fermeture : interdite tant qu'une CB captée n'est pas enregistrée, sauf après un refus serveur
-   * (le brouillon est alors conservé et repris depuis la page de vente).
+   * Fermeture : interdite tant qu'une CB captée n'est pas enregistrée (voir `lockedByCb`). Quand
+   * elle est permise, le brouillon est conservé et repris depuis la page de vente.
    */
   // Écran client : reste à payer pendant l'encaissement, puis total et rendu monnaie.
   useEffect(() => {
@@ -341,7 +352,7 @@ export function PaymentSheet({
 
   const close = (): void => {
     if (checkout.isPending || inFlight.current) return;
-    if (hasCaptured && !result && !error) {
+    if (lockedByCb && !result) {
       toast({
         title: 'Paiement CB déjà débité',
         description: 'Validez la vente : le montant capté par le TPE doit être enregistré.',
@@ -356,14 +367,21 @@ export function PaymentSheet({
   const addPayment = (p: Omit<AddedPayment, 'key'>): void => {
     setPayments((prev) => [...prev, { ...p, key: uuidv4() }]);
     setMode(null);
+    // Une part réglée : les suivantes sont recalculées sur le reste.
+    if (p.method !== 'deposit') {
+      setSplit((s) => (s ? { shares: Math.max(1, s.shares - 1), input: '' } : s));
+    }
   };
 
   const removePayment = (key: string): void => {
-    setPayments((prev) => {
-      const target = prev.find((p) => p.key === key);
-      if (target?.method === 'cash') setChange(0);
-      return prev.filter((p) => p.key !== key);
-    });
+    const target = payments.find((p) => p.key === key);
+    if (target?.method === 'cash') {
+      // Seul le rendu de ce paiement est annulé (ancien brouillon sans détail : tout le rendu).
+      const own = target.change_cents;
+      setChange((c) => (own === undefined ? 0 : Math.max(0, c - own)));
+    }
+    setPayments((prev) => prev.filter((p) => p.key !== key));
+    setSplit((s) => (s ? WHOLE_REMAINDER : s));
   };
 
   const onCbApproved = (o: CbPaymentOutcome): void => {
@@ -546,11 +564,13 @@ export function PaymentSheet({
     }
   };
 
-  // Raccourcis 1 à 5 : choix du moyen de paiement.
+  // Raccourcis 1 à 5 : choix du moyen, 6 : paiement multiple. Coupés pendant la saisie d'un
+  // montant partagé : un chiffre tapé à côté du champ lancerait le TPE.
   const methodsEnabled =
     open &&
     !result &&
     mode === null &&
+    split === null &&
     remaining !== 0 &&
     !refundBlockedOffline &&
     !saleBlockedOffline;
@@ -559,6 +579,11 @@ export function PaymentSheet({
     const onKey = (e: KeyboardEvent): void => {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+      if (e.key === '6') {
+        e.preventDefault();
+        setSplit(WHOLE_REMAINDER);
+        return;
+      }
       const index = Number(e.key) - 1;
       const entry = Number.isInteger(index) ? METHODS[index] : undefined;
       if (!entry) return;
@@ -570,6 +595,10 @@ export function PaymentSheet({
   }, [methodsEnabled]);
 
   const signedRemaining = remaining;
+  const splitAmount = nextPaymentCents(remaining, split);
+  /** Montant proposé au moyen choisi (`splitAmount` nul : moyens désactivés). */
+  const amountDue = splitAmount ?? remaining;
+  const methodsDisabled = remaining === 0 || refundBlockedOffline || saleBlockedOffline;
   const title = refund ? 'Rembourser' : 'Encaisser';
 
   return (
@@ -700,6 +729,14 @@ export function PaymentSheet({
                   </Button>
                 </div>
               )}
+              {mode === null && split && remaining !== 0 && (
+                <SplitAmountPanel
+                  remainingCents={remaining}
+                  value={split}
+                  onChange={setSplit}
+                  onClose={() => setSplit(null)}
+                />
+              )}
               {mode === null && (
                 <div
                   className="grid grid-cols-2 gap-3 lg:grid-cols-3"
@@ -711,34 +748,57 @@ export function PaymentSheet({
                       size="pay"
                       variant="secondary"
                       className="relative justify-start"
-                      disabled={signedRemaining === 0 || refundBlockedOffline || saleBlockedOffline}
+                      disabled={methodsDisabled || splitAmount === null}
                       onClick={() => setMode(method)}
                       data-testid={testId}
                     >
                       <Icon className="h-7 w-7 shrink-0 text-accent" />{' '}
                       {PAYMENT_METHOD_LABELS[method]}
-                      <kbd className="absolute right-2 top-2 rounded border border-border px-1 text-xs leading-4 text-muted">
-                        {i + 1}
-                      </kbd>
+                      {!split && (
+                        <kbd className="absolute right-2 top-2 rounded border border-border px-1 text-xs leading-4 text-muted">
+                          {i + 1}
+                        </kbd>
+                      )}
                     </Button>
                   ))}
+                  {!split && (
+                    <Button
+                      size="pay"
+                      variant="secondary"
+                      className="relative justify-start"
+                      disabled={methodsDisabled}
+                      onClick={() => setSplit(WHOLE_REMAINDER)}
+                      data-testid="pay-split"
+                    >
+                      <Split className="h-7 w-7 shrink-0 text-accent" /> Paiement multiple
+                      <kbd className="absolute right-2 top-2 rounded border border-border px-1 text-xs leading-4 text-muted">
+                        6
+                      </kbd>
+                    </Button>
+                  )}
                 </div>
               )}
 
               {mode === 'cash' && (
                 <CashPaymentPad
-                  dueCents={signedRemaining}
+                  dueCents={amountDue}
+                  totalRemainingCents={remaining}
                   onCancel={() => setMode(null)}
                   onConfirm={(amount, chg) => {
                     setChange((c) => c + chg);
-                    addPayment({ method: 'cash', amount_cents: amount, captured: false });
+                    addPayment({
+                      method: 'cash',
+                      amount_cents: amount,
+                      change_cents: chg,
+                      captured: false,
+                    });
                   }}
                 />
               )}
               {(mode === 'cheque' || mode === 'gift_ucia' || mode === 'transfer') && (
                 <ReferenceForm
                   method={mode}
-                  dueCents={signedRemaining}
+                  dueCents={amountDue}
                   onCancel={() => setMode(null)}
                   onConfirm={(amount, reference) =>
                     addPayment({ method: mode, amount_cents: amount, reference, captured: false })
@@ -747,7 +807,7 @@ export function PaymentSheet({
               )}
               <CbPaymentDialog
                 open={mode === 'cb'}
-                amountCents={signedRemaining}
+                amountCents={amountDue}
                 onOpenChange={(o) => !o && setMode(null)}
                 onApproved={onCbApproved}
               />
@@ -760,11 +820,11 @@ export function PaymentSheet({
                   variant="ghost"
                   size="touch"
                   onClick={close}
-                  disabled={checkout.isPending || (hasCaptured && !error)}
-                  title={hasCaptured && !error ? 'CB déjà débitée : validez la vente' : undefined}
+                  disabled={checkout.isPending || lockedByCb}
+                  title={lockedByCb ? 'CB déjà débitée : validez la vente' : undefined}
                   data-testid="back-to-cart"
                 >
-                  {hasCaptured && !error ? <Lock className="h-4 w-4" /> : null}
+                  {lockedByCb ? <Lock className="h-4 w-4" /> : null}
                   Retour au panier
                 </Button>
               </div>
