@@ -46,6 +46,7 @@ vi.mock('@/lib/offlineQueue', () => ({
 }));
 
 import { PaymentSheet } from './PaymentSheet';
+import { bridge } from '@/lib/bridge';
 import { edge } from '@/lib/edge';
 import { useCartStore } from '@/stores/cartStore';
 import { useCheckoutDraftStore } from '@/stores/checkoutDraftStore';
@@ -340,6 +341,120 @@ describe('PaymentSheet', () => {
           reference: 'ACP-TEST-01-000001',
         }),
       ]),
+    });
+  });
+
+  describe('paiement multiple', () => {
+    const remaining = () => screen.getByTestId('remaining');
+    const typeCash = (typed: string) => {
+      const pad = within(screen.getByTestId('cash-pad'));
+      for (const key of typed) fireEvent.click(pad.getByRole('button', { name: key }));
+    };
+    const payCash = (typed: string) => {
+      fireEvent.click(screen.getByTestId('pay-cash'));
+      typeCash(typed);
+      fireEvent.click(screen.getByTestId('cash-confirm'));
+    };
+    beforeEach(() => {
+      vi.mocked(bridge.pay).mockReset();
+      vi.mocked(bridge.pay).mockResolvedValue({ status: 'approved', duration_ms: 10 });
+      vi.mocked(edge.checkout).mockImplementation(() => new Promise(() => undefined));
+    });
+
+    it('encaisse une partie en espèces puis le reste en CB sur le même ticket', async () => {
+      renderSheet();
+      fireEvent.click(screen.getByTestId('pay-cash'));
+      typeCash('4');
+      expect(screen.getByTestId('cash-left')).toHaveTextContent('6,00');
+      fireEvent.click(screen.getByTestId('cash-confirm'));
+      expect(remaining()).toHaveTextContent('6,00');
+
+      fireEvent.click(screen.getByTestId('pay-cb'));
+      await waitFor(() => expect(remaining()).toHaveTextContent('0,00'), { timeout: 3000 });
+      expect(vi.mocked(bridge.pay).mock.calls[0]?.[0]).toMatchObject({ amount_cents: 600 });
+
+      fireEvent.click(screen.getByTestId('validate-payment'));
+      await waitFor(() => expect(edge.checkout).toHaveBeenCalledTimes(1));
+      const sent = vi.mocked(edge.checkout).mock.calls[0]?.[0];
+      expect(sent).toMatchObject({
+        change_cents: 0,
+        payments: [
+          { method: 'cash', amount_cents: 400 },
+          { method: 'cb', amount_cents: 600 },
+        ],
+      });
+      // Le détail du rendu par paiement reste local au brouillon.
+      expect(sent?.payments[0]).not.toHaveProperty('change_cents');
+    });
+
+    it('partage en trois sans perdre de centime', () => {
+      renderSheet();
+      fireEvent.click(screen.getByTestId('pay-split'));
+      fireEvent.click(screen.getByTestId('split-share-3'));
+      expect(screen.getByTestId('split-summary')).toHaveTextContent('3,33');
+      payCash('3,33');
+      expect(remaining()).toHaveTextContent('6,67');
+      expect(screen.getByTestId('split-summary')).toHaveTextContent('3,34');
+      payCash('3,34');
+      payCash('3,33');
+      expect(remaining()).toHaveTextContent('0,00');
+      expect(screen.getByTestId('validate-payment')).toBeEnabled();
+    });
+
+    it('envoie au TPE le montant saisi, et bloque les moyens sur un montant invalide', async () => {
+      renderSheet();
+      fireEvent.click(screen.getByTestId('pay-split'));
+      const amount = screen.getByTestId('split-amount');
+      for (const bad of ['12', '0', 'abc']) {
+        fireEvent.change(amount, { target: { value: bad } });
+        expect(screen.getByTestId('split-error')).toBeInTheDocument();
+        expect(screen.getByTestId('pay-cb')).toBeDisabled();
+      }
+      fireEvent.change(amount, { target: { value: '2,50' } });
+      fireEvent.click(screen.getByTestId('pay-cb'));
+      await waitFor(() => expect(remaining()).toHaveTextContent('7,50'), { timeout: 3000 });
+      expect(vi.mocked(bridge.pay).mock.calls[0]?.[0]).toMatchObject({ amount_cents: 250 });
+    });
+
+    it('garde le rendu des autres espèces quand un paiement est retiré', () => {
+      renderSheet();
+      payCash('4');
+      payCash('10');
+      expect(screen.getByTestId('change-total')).toHaveTextContent('4,00');
+      expect(remaining()).toHaveTextContent('0,00');
+      // Retrait du premier : le rendu de 4,00 € appartient au second.
+      fireEvent.click(screen.getAllByLabelText('Retirer')[0] as HTMLElement);
+      expect(remaining()).toHaveTextContent('4,00');
+      expect(screen.getByTestId('change-total')).toHaveTextContent('4,00');
+      fireEvent.click(screen.getByLabelText('Retirer'));
+      expect(remaining()).toHaveTextContent('10,00');
+      expect(screen.queryByTestId('change-total')).not.toBeInTheDocument();
+    });
+
+    it('permet le retour au panier avec une CB partielle et conserve le brouillon', () => {
+      const paid = CAPTURED_DRAFT.payments[0];
+      if (!paid) throw new Error('brouillon sans paiement');
+      useCheckoutDraftStore.setState({
+        draft: { ...CAPTURED_DRAFT, payments: [{ ...paid, amount_cents: 400 }] },
+      });
+      const onOpenChange = vi.fn();
+      renderSheet(totals, onOpenChange);
+      expect(remaining()).toHaveTextContent('6,00');
+      expect(screen.queryByLabelText('Retirer')).not.toBeInTheDocument();
+      fireEvent.click(screen.getByTestId('back-to-cart'));
+      expect(onOpenChange).toHaveBeenCalledWith(false);
+      expect(useCheckoutDraftStore.getState().draft?.payments).toHaveLength(1);
+    });
+
+    it('coupe les raccourcis chiffrés pendant la saisie d’un montant', () => {
+      renderSheet();
+      fireEvent.keyDown(document.body, { key: '6' });
+      expect(screen.getByTestId('split-panel')).toBeInTheDocument();
+      fireEvent.keyDown(document.body, { key: '1' });
+      expect(bridge.pay).not.toHaveBeenCalled();
+      expect(screen.getByTestId('split-panel')).toBeInTheDocument();
+      fireEvent.click(screen.getByTestId('split-close'));
+      expect(screen.getByTestId('pay-split')).toBeInTheDocument();
     });
   });
 });

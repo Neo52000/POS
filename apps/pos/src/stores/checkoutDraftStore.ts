@@ -10,6 +10,8 @@ export interface DraftPayment extends PaymentInput {
   key: string;
   /** CB capturée par le TPE : déjà débitée, non supprimable. */
   captured: boolean;
+  /** Rendu de ce paiement espèces (absent des brouillons antérieurs à 0.11.0). */
+  change_cents?: number;
 }
 
 /**

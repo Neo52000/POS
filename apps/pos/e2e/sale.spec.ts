@@ -168,6 +168,45 @@ test('CB captée puis rechargement : reprise de l’encaissement sans double dé
   await expect(page.getByTestId('cart-line')).toHaveCount(0);
 });
 
+test('paiement multiple : espèces puis CB, une CB partielle survit au retour au panier', async ({
+  page,
+}) => {
+  await login(page);
+  await ensureSessionOpen(page);
+  await page.getByTestId('product-search').fill('cahier');
+  await page.getByTestId('product-tile').first().click();
+  await page.getByTestId('checkout-button').click();
+
+  // 1,00 € par carte, le reste (1,45 €) à venir.
+  await page.getByTestId('pay-split').click();
+  await page.getByTestId('split-amount').fill('1');
+  await expect(page.getByTestId('split-summary')).toContainText('1,45');
+  await page.getByTestId('pay-cb').click();
+  await expect(page.getByTestId('remaining')).toHaveText(/1,45/);
+
+  // Ticket incomplet : le retour au panier est permis, la CB débitée reste au brouillon.
+  await page.getByTestId('back-to-cart').click();
+  await expect(page.getByTestId('payment-sheet')).toBeHidden();
+  await expect(page.getByTestId('draft-banner')).toContainText('CB déjà débitée : 1,00');
+  await page.getByTestId('draft-resume').click();
+  await expect(page.getByTestId('remaining')).toHaveText(/1,45/);
+
+  // 1,00 € en espèces, puis 0,45 € par une seconde carte.
+  await page.getByTestId('pay-cash').click();
+  await page.getByTestId('cash-pad').getByRole('button', { name: '1', exact: true }).click();
+  await expect(page.getByTestId('cash-left')).toContainText('0,45');
+  await page.getByTestId('cash-confirm').click();
+  await page.getByTestId('pay-cb').click();
+  await expect(page.getByTestId('remaining')).toHaveText(/0,00/);
+  await expect(page.getByTestId('back-to-cart')).toBeDisabled();
+  await page.getByTestId('validate-payment').click();
+  await expect(page.getByTestId('checkout-success')).toBeVisible();
+  await expect(page.getByTestId('receipt-preview')).toContainText('Espèces');
+  await page.getByTestId('receipt-none').click();
+  await expect(page.getByTestId('payment-sheet')).toBeHidden({ timeout: 8000 });
+  await expect(page.getByTestId('draft-banner')).toHaveCount(0);
+});
+
 test('multiplicateur « 3* », raccourcis clavier et confirmation du vidage', async ({ page }) => {
   await login(page);
   await ensureSessionOpen(page);

@@ -7,21 +7,32 @@ import { formatEurCents } from '@/lib/format';
 export interface CashPaymentPadProps {
   /** Reste à payer (positif) ou montant à rembourser (négatif → saisie en valeur absolue). */
   dueCents: number;
+  /** Reste total du ticket quand `dueCents` n'en est qu'une part (paiement multiple). */
+  totalRemainingCents?: number;
   onConfirm: (amountCents: number, changeCents: number) => void;
   onCancel: () => void;
 }
 
 const SHORTCUTS = [500, 1000, 2000, 5000];
 
-/** Pavé espèces : montant reçu, raccourcis billets, rendu calculé. */
-export function CashPaymentPad({ dueCents, onConfirm, onCancel }: CashPaymentPadProps) {
+/**
+ * Pavé espèces : montant reçu, raccourcis billets, rendu calculé. En vente, un montant inférieur
+ * au dû est un paiement partiel : le reste se règle avec un autre moyen.
+ */
+export function CashPaymentPad({
+  dueCents,
+  totalRemainingCents = dueCents,
+  onConfirm,
+  onCancel,
+}: CashPaymentPadProps) {
   const refund = dueCents < 0;
   const due = Math.abs(dueCents);
   const [input, setInput] = useState('');
   const typed = input === '' ? null : parseEuroToCents(input);
   const tendered = typed ?? due;
   const change = refund ? 0 : Math.max(0, tendered - due);
-  const valid = tendered > 0 && (refund ? tendered === due : tendered >= due);
+  const valid = tendered > 0 && (!refund || tendered === due);
+  const left = Math.abs(totalRemainingCents) - Math.min(tendered, due);
 
   const confirm = (): void => {
     if (!valid) return;
@@ -40,6 +51,14 @@ export function CashPaymentPad({ dueCents, onConfirm, onCancel }: CashPaymentPad
             Rendu :{' '}
             <span className="font-semibold text-success tabular" data-testid="cash-change">
               {formatEurCents(change)}
+            </span>
+          </p>
+        )}
+        {left > 0 && (
+          <p className="text-lg text-warning">
+            Restera à {refund ? 'rembourser' : 'payer'} :{' '}
+            <span className="font-semibold tabular" data-testid="cash-left">
+              {formatEurCents(left)}
             </span>
           </p>
         )}
