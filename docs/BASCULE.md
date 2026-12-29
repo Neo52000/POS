@@ -43,6 +43,11 @@ resterait définitivement).
 - [ ] **(P)** Clés **TEST** Fiskaly SIGN FR : `FISKALY_MODE=live`, `FISKALY_BASE_URL` (TEST),
       `FISKALY_API_KEY`, `FISKALY_API_SECRET` ; `pos_registers.fiskaly_env = 'test'` pour `TEST-01`.
 - [ ] Mise en service du système : première vente sur `TEST-01` → `fiskaly_system_id` renseigné.
+- [ ] Chemins et format des enregistrements confirmés avec la documentation SIGN FR : création et
+      lecture par identifiant (`supabase/functions/_shared/fiskaly/client.ts`). **Bloquant avant
+      `live`.**
+- [ ] Réponse perdue : sur `TEST-01`, envoyer deux fois le même ticket → un seul enregistrement
+      chez Fiskaly, même signature.
 - [ ] `pnpm smoke:fiskaly 5 TEST-01` : ventes + remboursement signés, chaîne OK, clôture de session.
 - [ ] `pnpm verify-chain TEST-01` : tableau entièrement `OK`.
 - [ ] Clôture forcée : `pos-closing` `{"register_id":"<TEST-01>","period_type":"daily","period_start":"<ISO du jour>"}`,
@@ -93,6 +98,8 @@ resterait définitivement).
       (`FISKALY_NOT_CONFIGURED`), jamais signées par le mock.
 - [ ] Caisse de production vierge : `select count(*) from pos_transactions t join pos_registers r on r.id = t.register_id where r.code = 'CHAUMONT-01';` → **0**.
       Sinon, ne rien supprimer : créer une nouvelle caisse (`CHAUMONT-02`) et l'utiliser.
+- [ ] Réglages, « Signatures Fiskaly » : aucun ticket en échec. Sinon, corriger la cause, puis
+      remettre en file avec un motif.
 - [ ] Mise en service du système LIVE (à la première vente), **par RPC tracée** (JET
       `register_change`, motif) :
       `select pos_admin_update_register((select id from pos_registers where code = 'CHAUMONT-01'), '{"fiskaly_env":"live","fiskaly_system_id":null}', 'Mise en service LIVE 1.0.0');`
@@ -129,7 +136,8 @@ resterait définitivement).
 
 ## J+1 → J+7 — Stabilisation
 
-- [ ] Chaque matin : aucun ticket `pending_signature` de plus de 24 h ; file `pos_stock_sync`
+- [ ] Chaque matin : aucun ticket `pending_signature` de plus de 24 h, aucun ticket en
+      échec (Réglages, « Signatures Fiskaly ») ; file `pos_stock_sync`
       sans `failed` ; JET sans `offline_replay_failed` non traité.
 - [ ] J+1 : `pos-closings-sync` a rapproché le Z de J0 (`fiskaly_closing_id` renseigné).
 - [ ] J+2 : rapprochement stock ma-papeterie / rayon sur 10 références.

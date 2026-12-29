@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ChevronDown, ChevronRight, Pencil } from 'lucide-react';
+import { ChevronDown, ChevronRight, Pencil, Plus, Undo2 } from 'lucide-react';
 import { PAYMENT_METHOD_LABELS, isPaymentMethod, varianceHints } from '@pos/core';
 import type {
   SettlementCheckMethod,
@@ -17,6 +17,7 @@ const LOCK_HELP: Record<SettlementOperationLock, string> = {
   deposit: 'Acompte : à corriger depuis l’écran Acomptes (remboursement puis nouvel acompte)',
   tpe_confirmed: 'Paiement confirmé par le TPE : le moyen et le montant sont certains',
   zero_amount: 'Montant nul une fois la monnaie rendue : rien à corriger',
+  addition: 'Opération ajoutée au contrôle : annulez-la puis recommencez',
 };
 
 function hintText(h: VarianceHint, method: SettlementCheckMethod): string {
@@ -41,6 +42,9 @@ export interface SettlementOperationsProps {
   /** Montants des tickets en attente (sans valeur fiscale), cause fréquente d'un écart. */
   parkedTotals: readonly number[];
   onCorrect: (operation: SettlementOperation) => void;
+  /** Ajout d'une opération absente de la caisse. */
+  onAdd: () => void;
+  onCancelAddition: (operation: SettlementOperation) => void;
   /** Correction impossible pour l'instant (hors ligne, formation), `null` sinon. */
   correctDisabledReason: string | null;
 }
@@ -55,6 +59,8 @@ export function SettlementOperations({
   varianceCents,
   parkedTotals,
   onCorrect,
+  onAdd,
+  onCancelAddition,
   correctDisabledReason,
 }: SettlementOperationsProps) {
   const variance = varianceCents ?? 0;
@@ -92,21 +98,36 @@ export function SettlementOperations({
           )}
           {o.tpe_confirmed && <Badge variant="success">Confirmé TPE</Badge>}
           {o.manual_fallback && <Badge variant="muted">Saisie manuelle</Badge>}
+          {o.source === 'addition' && <Badge variant="warning">Ajouté au contrôle</Badge>}
         </span>
         <span className="w-24 shrink-0 text-right font-semibold tabular">
           {formatEurCents(o.amount_cents)}
         </span>
-        <Button
-          type="button"
-          variant="secondary"
-          disabled={blocked !== null}
-          title={blocked ?? 'Corriger le moyen ou le montant'}
-          aria-label={`Corriger ${o.label}`}
-          onClick={() => onCorrect(o)}
-          data-testid="settlement-operation-correct"
-        >
-          <Pencil className="h-4 w-4" /> Corriger
-        </Button>
+        {o.source === 'addition' ? (
+          <Button
+            type="button"
+            variant="secondary"
+            disabled={correctDisabledReason !== null}
+            title={correctDisabledReason ?? 'Retirer cette opération du contrôle'}
+            aria-label={`Annuler l’ajout ${o.label}`}
+            onClick={() => onCancelAddition(o)}
+            data-testid="settlement-addition-cancel"
+          >
+            <Undo2 className="h-4 w-4" /> Annuler
+          </Button>
+        ) : (
+          <Button
+            type="button"
+            variant="secondary"
+            disabled={blocked !== null}
+            title={blocked ?? 'Corriger le moyen ou le montant'}
+            aria-label={`Corriger ${o.label}`}
+            onClick={() => onCorrect(o)}
+            data-testid="settlement-operation-correct"
+          >
+            <Pencil className="h-4 w-4" /> Corriger
+          </Button>
+        )}
       </li>
     );
   };
@@ -141,14 +162,14 @@ export function SettlementOperations({
               )}
             </ul>
           )}
-          {variance !== 0 && hints.length === 0 && !parkedMatch && own.length > 0 && (
+          {variance !== 0 && hints.length === 0 && !parkedMatch && (
             <p
               className="rounded-xl bg-warning/10 px-3 py-2 text-sm text-warning"
               data-testid={`settlement-compare-${method}`}
             >
               Aucune opération n’a exactement le montant de l’écart. Comparez ligne par ligne avec{' '}
               {method === 'cb' ? 'le journal du TPE' : 'les chèques du tiroir'} : si un montant
-              diffère, utilisez Corriger puis « Le montant ».
+              diffère, utilisez Corriger puis « Le montant ». S’il manque une opération, ajoutez-la.
             </p>
           )}
           {own.length > 0 ? (
@@ -156,6 +177,17 @@ export function SettlementOperations({
           ) : (
             <p className="text-sm text-muted">Aucune opération enregistrée avec ce moyen.</p>
           )}
+          <Button
+            type="button"
+            variant="secondary"
+            className="self-start"
+            disabled={correctDisabledReason !== null}
+            title={correctDisabledReason ?? undefined}
+            onClick={onAdd}
+            data-testid={`settlement-add-${method}`}
+          >
+            <Plus className="h-4 w-4" /> Ajouter une opération manquante
+          </Button>
           {others.length > 0 && (
             <div>
               <button

@@ -12,6 +12,10 @@ import type {
   SettlementOperation,
 } from '@pos/core';
 import { PaymentCorrectionDialog } from '@/components/session/PaymentCorrectionDialog';
+import {
+  SettlementAdditionCancelDialog,
+  SettlementAdditionDialog,
+} from '@/components/session/SettlementAdditionDialog';
 import { SettlementOperations } from '@/components/session/SettlementOperations';
 import { Input } from '@/components/ui/input';
 import { formatEurCents } from '@/lib/format';
@@ -82,6 +86,11 @@ export function SettlementCheckPanel({
     operation: SettlementOperation;
     suggested: SettlementCheckMethod;
   } | null>(null);
+  const [adding, setAdding] = useState<{
+    method: SettlementCheckMethod;
+    varianceCents: number | null;
+  } | null>(null);
+  const [cancelling, setCancelling] = useState<SettlementOperation | null>(null);
   const hasVariance = checks.some((c) => c !== null && c.variance_cents !== 0);
   return (
     <section
@@ -174,6 +183,8 @@ export function SettlementCheckPanel({
                 varianceCents={variance}
                 parkedTotals={parkedTotals}
                 onCorrect={(operation) => setCorrecting({ operation, suggested: method })}
+                onAdd={() => setAdding({ method, varianceCents: variance })}
+                onCancelAddition={setCancelling}
                 correctDisabledReason={correctDisabledReason}
               />
             </div>
@@ -182,8 +193,8 @@ export function SettlementCheckPanel({
       {hasVariance && (
         <label className="flex flex-col gap-1.5 text-sm text-danger">
           {stale
-            ? 'Session de la veille : aucun ticket ne peut plus y être ajouté, mais un moyen ou un montant erroné peut être corrigé ci-dessus. Sinon, indiquez le motif de l’écart : il sera conservé avec la clôture.'
-            : 'Corrigez l’écart avant de clôturer (ticket manquant à saisir, moyen ou montant à corriger ci-dessus), ou indiquez son motif : il sera conservé avec la clôture.'}
+            ? 'Session de la veille : aucun ticket ne peut plus y être ajouté, mais un moyen ou un montant erroné peut être corrigé et une opération manquante ajoutée ci-dessus. Sinon, indiquez le motif de l’écart : il sera conservé avec la clôture.'
+            : 'Corrigez l’écart avant de clôturer (opération manquante à ajouter, moyen ou montant à corriger ci-dessus), ou indiquez son motif : il sera conservé avec la clôture.'}
           <Input
             value={reason}
             onChange={(ev) => onReasonChange(ev.target.value)}
@@ -199,6 +210,22 @@ export function SettlementCheckPanel({
         suggested={correcting?.suggested ?? null}
         onClose={() => setCorrecting(null)}
       />
+      {adding && (
+        <SettlementAdditionDialog
+          method={adding.method}
+          varianceCents={adding.varianceCents}
+          sessionId={sessionId}
+          stale={stale}
+          onClose={() => setAdding(null)}
+        />
+      )}
+      {cancelling && (
+        <SettlementAdditionCancelDialog
+          operation={cancelling}
+          sessionId={sessionId}
+          onClose={() => setCancelling(null)}
+        />
+      )}
     </section>
   );
 }

@@ -19,6 +19,7 @@ import { useSessionDeposits } from '@/hooks/useDeposits';
 import {
   useSessionPaymentAmountCorrections,
   useSessionPaymentCorrections,
+  useSessionSettlementAdditions,
 } from '@/hooks/usePaymentCorrections';
 import { usePrinter } from '@/hooks/usePrinter';
 import { useSession } from '@/hooks/useSession';
@@ -221,6 +222,8 @@ function ClosingsPanel({ type }: { type: PeriodType }) {
   const amountCorrections = useSessionPaymentAmountCorrections(
     type === 'daily' ? selected?.session_id : null,
   );
+  // Z1 0.10.0 : carte et chèques sans ticket.
+  const additions = useSessionSettlementAdditions(type === 'daily' ? selected?.session_id : null);
 
   const report = useMemo(
     () =>
@@ -233,6 +236,7 @@ function ClosingsPanel({ type }: { type: PeriodType }) {
             deposits: deposits.data ?? [],
             corrections: corrections.data ?? [],
             amountCorrections: amountCorrections.data ?? [],
+            additions: additions.data ?? [],
           })
         : null,
     [
@@ -244,6 +248,7 @@ function ClosingsPanel({ type }: { type: PeriodType }) {
       deposits.data,
       corrections.data,
       amountCorrections.data,
+      additions.data,
     ],
   );
 

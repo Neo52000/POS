@@ -6,11 +6,14 @@ import { MOCK_REGISTER, MOCK_SETTINGS, MOCK_USER } from './mockData';
 import { mockDepositsCashNet, mockSessionDepositFigures } from './mockDeposits';
 import { isMockOffline } from './mockNetwork';
 import {
+  mockAddSettlementOperation,
+  mockCancelSettlementAddition,
   mockCorrectPayment,
   mockCorrectAmount,
   mockCorrectionsCashNet,
   mockSessionAmountCorrections,
   mockSessionCorrections,
+  mockSessionSettlementAdditions,
 } from './mockPaymentCorrections';
 import { mockSave, mockState } from './mockStore';
 
@@ -323,6 +326,19 @@ async function rpc(name: string, params: Record<string, unknown> = {}): Promise<
               reason: c.reason,
               created_at: c.created_at,
             })),
+            addition_net_cents: mockSessionSettlementAdditions(session.id).reduce(
+              (sum, a) => sum + a.amount_cents,
+              0,
+            ),
+            additions: mockSessionSettlementAdditions(session.id).map((a) => ({
+              method: a.method,
+              nature: a.nature,
+              amount_cents: a.amount_cents,
+              reason: a.reason,
+              reference: a.reference,
+              cancels_addition_id: a.cancels_addition_id,
+              created_at: a.created_at,
+            })),
           },
           grand_total_perpetual_cents: lastDailyGrandTotal() + f.total_ttc_cents,
         },
@@ -367,6 +383,14 @@ async function rpc(name: string, params: Record<string, unknown> = {}): Promise<
       const r = mockCorrectAmount(params);
       return 'error' in r ? fail(r.error) : ok(r);
     }
+    case 'pos_add_settlement_operation': {
+      const r = mockAddSettlementOperation(params);
+      return 'error' in r ? fail(r.error) : ok(r);
+    }
+    case 'pos_cancel_settlement_addition': {
+      const r = mockCancelSettlementAddition(params);
+      return 'error' in r ? fail(r.error) : ok(r);
+    }
     case 'pos_log_event': {
       st.events.push({
         type: String(params['p_event_type']),
@@ -389,6 +413,43 @@ async function rpc(name: string, params: Record<string, unknown> = {}): Promise<
     case 'pos_transaction_full': {
       const full = st.transactions.find((t) => t.transaction.id === params['p_transaction_id']);
       return full ? ok(full) : fail('NOT_FOUND');
+    }
+    case 'pos_signature_backlog': {
+      const unsigned = st.transactions
+        .map((t) => t.transaction)
+        .filter(
+          (t) => t.signature_status === 'pending_signature' || t.signature_status === 'failed',
+        );
+      if (unsigned.length === 0) return ok([]);
+      const failedCount = unsigned.filter((t) => t.signature_status === 'failed').length;
+      return ok([
+        {
+          register_id: MOCK_REGISTER.id,
+          register_code: MOCK_REGISTER.code,
+          fiskaly_env: 'test',
+          pending_count: unsigned.length - failedCount,
+          failed_count: failedCount,
+          oldest_at: unsigned.map((t) => t.business_at).sort()[0],
+          last_error: failedCount > 0 ? 'HTTP 422 (mock)' : null,
+        },
+      ]);
+    }
+    case 'pos_requeue_failed_signatures': {
+      const reason = String(params['p_reason'] ?? '').trim();
+      if (reason.length < 10) return fail('VALIDATION');
+      const failed = st.transactions
+        .map((t) => t.transaction)
+        .filter((t) => t.signature_status === 'failed');
+      for (const t of failed) t.signature_status = 'pending_signature';
+      if (failed.length > 0) {
+        st.events.push({
+          type: 'signature_requeued',
+          payload: { count: failed.length, reason },
+          at: new Date().toISOString(),
+        });
+      }
+      mockSave();
+      return ok(failed.length);
     }
     default:
       return fail(`RPC mock inconnue : ${name}`);
@@ -459,6 +520,10 @@ function from(table: string) {
     else if (table === 'pos_payment_amount_corrections')
       rows = mockState().paymentAmountCorrections.map(
         (c) => ({ ...c }) as unknown as Record<string, unknown>,
+      );
+    else if (table === 'pos_settlement_additions')
+      rows = mockState().settlementAdditions.map(
+        (a) => ({ ...a }) as unknown as Record<string, unknown>,
       );
     else if (table === 'pos_cash_movements')
       rows = mockState().cashMovements.map((m) => ({ ...m }) as unknown as Record<string, unknown>);

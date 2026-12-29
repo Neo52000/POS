@@ -1,7 +1,10 @@
 import {
   CORRECTABLE_METHODS,
   correctionsCashNet,
+  SETTLEMENT_ADDITION_NATURES,
   settlementOperations,
+  type SettlementAdditionNature,
+  type SettlementCheckMethod,
   type SettlementOperation,
 } from '@pos/core';
 import type {
@@ -10,8 +13,11 @@ import type {
   PosPaymentAmountCorrection,
   PosPaymentCorrection,
   PosSession,
+  PosSettlementAddition,
+  SettlementAdditionResult,
   TransactionFull,
 } from '@/types/pos';
+import { isSessionStale } from '@/lib/sessionStale';
 import { mockSave, mockState } from './mockStore';
 
 const REFERENCE_REQUIRED = ['cheque', 'gift_ucia', 'transfer'];
@@ -22,6 +28,10 @@ export function mockSessionCorrections(sessionId: string): PosPaymentCorrection[
 
 export function mockSessionAmountCorrections(sessionId: string): PosPaymentAmountCorrection[] {
   return mockState().paymentAmountCorrections.filter((c) => c.session_id === sessionId);
+}
+
+export function mockSessionSettlementAdditions(sessionId: string): PosSettlementAddition[] {
+  return mockState().settlementAdditions.filter((a) => a.session_id === sessionId);
 }
 
 /** Effet des corrections sur les espèces attendues, comme le serveur. */
@@ -156,4 +166,107 @@ export function mockCorrectAmount(
   });
   mockSave();
   return { correction, idempotent_replay: false };
+}
+
+function pushAddition(
+  session: PosSession,
+  row: Pick<
+    PosSettlementAddition,
+    | 'method'
+    | 'nature'
+    | 'amount_cents'
+    | 'reason'
+    | 'reference'
+    | 'cancels_addition_id'
+    | 'client_addition_id'
+  >,
+): SettlementAdditionResult {
+  const st = mockState();
+  const addition: PosSettlementAddition = {
+    id: crypto.randomUUID(),
+    seq: st.settlementAdditions.length + 1,
+    register_id: session.register_id,
+    session_id: session.id,
+    ...row,
+    created_by: st.user?.id ?? null,
+    created_at: new Date().toISOString(),
+  };
+  st.settlementAdditions.push(addition);
+  st.events.push({ type: 'settlement_addition', payload: addition, at: addition.created_at });
+  mockSave();
+  return { addition, idempotent_replay: false };
+}
+
+/** `pos_add_settlement_operation` : carte ou chèque sans ticket, session ouverte uniquement. */
+export function mockAddSettlementOperation(
+  params: Record<string, unknown>,
+): SettlementAdditionResult | { error: string } {
+  const st = mockState();
+  const clientId = String(params['p_client_addition_id'] ?? '');
+  if (!clientId) return { error: 'VALIDATION' };
+  const existing = st.settlementAdditions.find((a) => a.client_addition_id === clientId);
+  if (existing) return { addition: existing, idempotent_replay: true };
+  const method = params['p_method'] as SettlementCheckMethod;
+  const nature = params['p_nature'] as SettlementAdditionNature;
+  const amount = Number(params['p_amount_cents'] ?? 0);
+  const reason = String(params['p_reason'] ?? '').trim();
+  const reference = String(params['p_reference'] ?? '').trim();
+  if (
+    !['cb', 'cheque'].includes(method) ||
+    !SETTLEMENT_ADDITION_NATURES.includes(nature) ||
+    !Number.isInteger(amount) ||
+    amount === 0 ||
+    (nature === 'vente_sans_ticket' && amount < 0) ||
+    (nature === 'regularisation' && amount > 0) ||
+    !reason ||
+    reason.length > 200 ||
+    reference.length > 60 ||
+    (method === 'cheque' && !reference)
+  ) {
+    return { error: 'VALIDATION' };
+  }
+  const session = st.session;
+  if (!session || session.status !== 'open' || session.id !== params['p_session_id']) {
+    return { error: 'SESSION_NOT_OPEN' };
+  }
+  if (nature === 'vente_sans_ticket' && !isSessionStale(session.opened_at)) {
+    return { error: 'VALIDATION' };
+  }
+  return pushAddition(session, {
+    method,
+    nature,
+    amount_cents: amount,
+    reason,
+    reference: reference || null,
+    cancels_addition_id: null,
+    client_addition_id: clientId,
+  });
+}
+
+/** `pos_cancel_settlement_addition` : ligne inverse liée, une seule fois par ajout. */
+export function mockCancelSettlementAddition(
+  params: Record<string, unknown>,
+): SettlementAdditionResult | { error: string } {
+  const st = mockState();
+  const clientId = String(params['p_client_addition_id'] ?? '');
+  const reason = String(params['p_reason'] ?? '').trim();
+  if (!clientId || !reason || reason.length > 200) return { error: 'VALIDATION' };
+  const target = st.settlementAdditions.find((a) => a.id === params['p_addition_id']);
+  if (!target) return { error: 'NOT_FOUND' };
+  if (target.cancels_addition_id) return { error: 'VALIDATION' };
+  const done = st.settlementAdditions.find((a) => a.cancels_addition_id === target.id);
+  if (done) return { addition: done, idempotent_replay: true };
+  const session = st.session;
+  if (!session || session.status !== 'open' || session.id !== target.session_id) {
+    return { error: 'SESSION_NOT_OPEN' };
+  }
+  return pushAddition(session, {
+    method: target.method,
+    nature: target.nature,
+    amount_cents: -target.amount_cents,
+    reason,
+    reference: target.reference,
+    cancels_addition_id: target.id,
+    client_addition_id: clientId,
+  });
 }

@@ -48,6 +48,7 @@ import { useSessionDeposits } from '@/hooks/useDeposits';
 import {
   useSessionPaymentAmountCorrections,
   useSessionPaymentCorrections,
+  useSessionSettlementAdditions,
 } from '@/hooks/usePaymentCorrections';
 import { usePrinter } from '@/hooks/usePrinter';
 import { updateCachedSession, useSession } from '@/hooks/useSession';
@@ -204,6 +205,7 @@ function ClosingResult({
   const deposits = useSessionDeposits(closed.id);
   const corrections = useSessionPaymentCorrections(closed.id);
   const amountCorrections = useSessionPaymentAmountCorrections(closed.id);
+  const additions = useSessionSettlementAdditions(closed.id);
   // Z1 imprimé une fois les mouvements d'espèces lus (section « Mouvements d'espèces »).
   const report = useMemo(
     () =>
@@ -211,7 +213,8 @@ function ClosingResult({
       !movements.isLoading &&
       !deposits.isLoading &&
       !corrections.isLoading &&
-      !amountCorrections.isLoading
+      !amountCorrections.isLoading &&
+      !additions.isLoading
         ? closingReport(closing, {
             registerCode: register?.code ?? '',
             session: closed,
@@ -219,6 +222,7 @@ function ClosingResult({
             deposits: deposits.data ?? [],
             corrections: corrections.data ?? [],
             amountCorrections: amountCorrections.data ?? [],
+            additions: additions.data ?? [],
           })
         : null,
     [
@@ -233,6 +237,8 @@ function ClosingResult({
       corrections.data,
       amountCorrections.isLoading,
       amountCorrections.data,
+      additions.isLoading,
+      additions.data,
     ],
   );
   const printed = useRef(false);
@@ -449,24 +455,37 @@ function CloseSession({
   const sessionDeposits = useSessionDeposits(session.id);
   const corrections = useSessionPaymentCorrections(session.id);
   const amountCorrections = useSessionPaymentAmountCorrections(session.id);
+  const additions = useSessionSettlementAdditions(session.id);
   const [declared, setDeclared] = useState<SettlementDeclared>(EMPTY_SETTLEMENT_DECLARED);
   const [settlementReason, setSettlementReason] = useState('');
   const settlementUnavailable =
     settlements.isError ||
     sessionDeposits.isError ||
     corrections.isError ||
-    amountCorrections.isError;
+    amountCorrections.isError ||
+    additions.isError;
   const operations = useMemo(
     () =>
-      settlements.data && sessionDeposits.data && corrections.data && amountCorrections.data
+      settlements.data &&
+      sessionDeposits.data &&
+      corrections.data &&
+      amountCorrections.data &&
+      additions.data
         ? settlementOperations(
             settlements.data,
             corrections.data,
             sessionDeposits.data,
             amountCorrections.data,
+            additions.data,
           )
         : null,
-    [settlements.data, sessionDeposits.data, corrections.data, amountCorrections.data],
+    [
+      settlements.data,
+      sessionDeposits.data,
+      corrections.data,
+      amountCorrections.data,
+      additions.data,
+    ],
   );
   const expectedSettlements = useMemo(
     () => (operations ? settlementExpected(operations) : null),

@@ -199,3 +199,70 @@ test('écart carte : montant encaissé corrigé, ticket conservé, Z conforme et
   await expect(result).toContainText('Corrections de montant encaissé');
   await expect(result).toContainText('Corrections de moyen de paiement');
 });
+
+test('vente carte oubliée : ticket créé depuis le contrôle, sans relancer le TPE', async ({
+  page,
+}) => {
+  await resetStorage(page);
+  await login(page);
+  await ensureSessionOpen(page);
+
+  await navLink(page, 'Caisse').click();
+  await page.getByTestId('settlement-declared-cb').fill('12,00');
+  await page.getByTestId('settlement-declared-cheque').fill('0');
+  await expect(page.getByTestId('settlement-variance-cb')).toHaveText(/Écart \+12,00/);
+
+  await page.getByTestId('settlement-add-cb').click();
+  const dialog = page.getByTestId('settlement-addition-dialog');
+  await dialog.getByTestId('settlement-addition-nature-vente_sans_ticket').click();
+  await dialog.getByTestId('settlement-addition-amount').fill('12,00');
+  await dialog.getByTestId('settlement-addition-label').fill('Papeterie diverse');
+  await dialog.getByTestId('settlement-addition-reason').fill('Vente encaissée sans ticket');
+  await dialog.getByTestId('settlement-addition-submit').click();
+  await expect(dialog).toBeHidden();
+
+  await expect(page.getByTestId('settlement-expected-cb')).toHaveText(/12,00/);
+  await expect(page.getByTestId('settlement-variance-cb')).toHaveText('Conforme');
+
+  await navLink(page, 'Historique').click();
+  await expect(page.getByTestId('history-row').first()).toContainText('12,00');
+});
+
+test('chèque hors vente : ajout, annulation, nouvel ajout, détail au Z', async ({ page }) => {
+  await resetStorage(page);
+  await login(page);
+  await ensureSessionOpen(page);
+
+  await navLink(page, 'Caisse').click();
+  await page.getByTestId('settlement-declared-cb').fill('0');
+  await page.getByTestId('settlement-declared-cheque').fill('30,00');
+
+  const dialog = page.getByTestId('settlement-addition-dialog');
+  const add = async (amount: string) => {
+    await page.getByTestId('settlement-add-cheque').click();
+    await dialog.getByTestId('settlement-addition-nature-hors_vente').click();
+    await dialog.getByTestId('settlement-addition-amount').fill(amount);
+    await dialog.getByTestId('settlement-addition-reason').fill('Règlement d’une facture');
+    await expect(dialog.getByTestId('settlement-addition-submit')).toBeDisabled();
+    await dialog.getByTestId('settlement-addition-reference').fill('0012345');
+    await dialog.getByTestId('settlement-addition-submit').click();
+    await expect(dialog).toBeHidden();
+  };
+  await add('25,00');
+  await expect(page.getByTestId('settlement-variance-cheque')).toHaveText(/Écart \+5,00/);
+
+  await page.getByTestId('settlement-addition-cancel').first().click();
+  const cancel = page.getByTestId('settlement-addition-cancel-dialog');
+  await cancel.getByTestId('settlement-addition-cancel-reason').fill('Montant mal saisi');
+  await cancel.getByTestId('settlement-addition-cancel-submit').click();
+  await expect(cancel).toBeHidden();
+  await expect(page.getByTestId('settlement-expected-cheque')).toHaveText(/0,00/);
+
+  await add('30,00');
+  await expect(page.getByTestId('settlement-variance-cheque')).toHaveText('Conforme');
+
+  await page.getByTestId('close-session-button').click();
+  const result = page.getByTestId('closing-result');
+  await expect(result).toContainText('Carte et chèques sans ticket');
+  await expect(result).toContainText('30,00');
+});

@@ -6,6 +6,7 @@ import type {
   PosPaymentAmountCorrection,
   PosPaymentCorrection,
   PosSession,
+  PosSettlementAddition,
   StockAdjustLineResult,
   TransactionFull,
 } from '@/types/pos';
@@ -32,6 +33,7 @@ export interface MockState {
   paymentCorrections: PosPaymentCorrection[];
   /** Corrections de montant encaissé (0.9.0). */
   paymentAmountCorrections: PosPaymentAmountCorrection[];
+  settlementAdditions: PosSettlementAddition[];
   /** Acomptes (0.6.0) et imputations sur ventes. */
   deposits: PosDeposit[];
   depositApplications: Array<{ deposit_id: string; transaction_id: string; amount_cents: number }>;
@@ -55,6 +57,7 @@ function initial(): MockState {
     cashMovements: [],
     paymentCorrections: [],
     paymentAmountCorrections: [],
+    settlementAdditions: [],
     deposits: [],
     depositApplications: [],
     depositCounter: 0,
