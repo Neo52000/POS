@@ -7,14 +7,15 @@ l'état réel du dépôt, puis reprendre à la première étape non cochée.
 
 Fiabiliser la caisse (ventes, acomptes, factures, données lues) et le pont TPE, puis installer le
 pont 0.2.2 sur le PC comptoir et le valider sur le vrai TPE. Depuis le 28/12/2026 : voir et corriger
-les opérations carte et chèques en écart à la clôture (0.8.0), montant encaissé compris (0.9.0). Depuis le 29/12/2026 : ajouter une
-opération manquante et ne plus perdre de signature Fiskaly (0.10.0).
+les opérations carte et chèques en écart à la clôture (0.8.0), montant encaissé compris (0.9.0).
+Depuis le 29/12/2026 : ajouter une opération manquante et ne plus perdre de signature Fiskaly
+(0.10.0).
 
 ## Où on en est
 
 | Élément                                            | État                                                                           |
 | -------------------------------------------------- | ------------------------------------------------------------------------------ |
-| Branche par défaut                                 | `claude/pos-nf525-papeterie-lkcvsl`, commit `90fe507` (il n'y a pas de `main`) |
+| Branche par défaut                                 | `claude/pos-nf525-papeterie-lkcvsl`, commit `03c83a8` (il n'y a pas de `main`) |
 | Branche de travail                                 | `claude/keen-turing-b15cw3`                                                    |
 | PR #49 (fiabilité)                                 | fusionnée, `162fe81`                                                           |
 | PR #50 (déploiement TPE)                           | fusionnée, `00b764d`                                                           |
@@ -27,10 +28,11 @@ opération manquante et ne plus perdre de signature Fiskaly (0.10.0).
 | PR #57 (0.9.0, montant encaissé)                   | fusionnée, `6c4791d`                                                           |
 | PR #58 (test Échap, suivi)                         | fusionnée, `ddc4ed6`                                                           |
 | PR #59 (suivi)                                     | fusionnée, `90fe507`                                                           |
-| PR #60 (0.10.0, opérations manquantes, signatures) | ouverte, brouillon                                                             |
-| Caisse (Netlify)                                   | `90fe507` publié en production, application en 0.9.0                           |
-| Edge Functions (Pos)                               | à jour sur `6c4791d`, `deploy-supabase.yml` le 28/12/2026 à 11:07 UTC          |
-| Base Pos                                           | à jour, `20261229100000` et `20261229100100` comprises (0.9.0)                 |
+| PR #60 (0.10.0, opérations manquantes, signatures) | fusionnée, `03c83a8`                                                           |
+| PR #61 (suivi)                                     | ouverte, brouillon                                                             |
+| Caisse (Netlify)                                   | `03c83a8` publié en production le 29/12/2026 à 08:36 UTC (0.10.0)              |
+| Edge Functions (Pos)                               | à jour sur `03c83a8`, `deploy-supabase.yml` le 29/12/2026 à 08:37 UTC          |
+| Base Pos                                           | à jour, `20261230100000` à `20261230100200` comprises (0.10.0)                 |
 | Pont TPE                                           | paquet 0.2.2 prêt, **installation sur le PC comptoir non confirmée**           |
 
 ## Fait
@@ -151,6 +153,7 @@ opération manquante et ne plus perdre de signature Fiskaly (0.10.0).
 | Tests unitaires : core 205, app 224, pont 67, scripts 67 | 0.10.0    | réussis                                 |
 | e2e en local                                             | 0.10.0    | 35 réussis, 3 ignorés (captures)        |
 | Tests SQL 22 à 26, PostgreSQL 16 local                   | 0.10.0    | réussis                                 |
+| CI (`ci`, `e2e`, Semgrep)                                | `03c83a8` | réussi                                  |
 
 Tests SQL 02 et 08 en échec en local le 28/12/2026 (`BUSINESS_AT_OUT_OF_RANGE`) : leurs dates fixes
 sont trop anciennes. Non comparé avec l'ancien code.
@@ -177,12 +180,14 @@ immuables. Utiliser `TEST-01`.
        28/12/2026.
        Version 0.9.0 : [x] PR #57 fusionnée, [x] « Supabase Preview » terminé, [x] base et fonctions
        déployées, [x] Netlify vérifié, le 28/12/2026.
-       Version 0.10.0 : [ ] PR #60 fusionnée, [ ] « Supabase Preview » terminé, [ ] base et fonctions
-       déployées, [ ] Netlify vérifié.
+       Version 0.10.0 : [x] PR #60 fusionnée, [x] « Supabase Preview » terminé, [x] base et fonctions
+       déployées, [x] Netlify vérifié, le 29/12/2026.
        Reste en boutique, dans cet ordre :
-       [ ] cliquer « Mettre à jour » sur chaque caisse pas encore à la dernière version publiée,
+       [ ] cliquer « Mettre à jour » sur chaque caisse, version attendue : 0.10.0,
+       [ ] Réglages, « Signatures Fiskaly » : relever le nombre de tickets en échec et le message
+       d'erreur, corriger la cause, puis remettre en file,
        [ ] session n°50, si elle est encore ouverte : comparer la liste carte au ticket de télécollecte,
-       corriger le montant de la ligne qui explique les 2,18 €, vérifier que l'écart tombe à zéro, puis
+       corriger la ligne fausse ou ajouter l'opération manquante qui explique les 2,18 €, vérifier que l'écart tombe à zéro, puis
        clôturer.
 
 1. [ ] PC comptoir, caisse à l'arrêt : installer le pont 0.2.2 avec `windows-install.ps1`. Attendu :
@@ -207,5 +212,5 @@ Aucun côté code. Les actions 0 à 6 demandent un accès au PC comptoir, aux ca
 - Fiskaly : chemins et format des enregistrements non confirmés avec la documentation SIGN FR, faute
   d'accès. À vérifier sur l'environnement TEST avant de passer une caisse en `live`
   (`docs/BASCULE.md`, J-5).
-- Tickets `failed` en production : nombre inconnu. À lire dans Réglages, « Signatures Fiskaly », une
-  fois la 0.10.0 déployée.
+- Tickets `failed` en production : nombre inconnu. À lire dans Réglages, « Signatures Fiskaly »
+  (0.10.0 en production).
