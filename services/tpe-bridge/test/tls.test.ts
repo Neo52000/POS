@@ -1,8 +1,9 @@
 import { request } from 'node:https';
 import type { AddressInfo } from 'node:net';
+import type { Duplex } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 import { pino } from 'pino';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { ConfigError, loadTlsMaterial, parseConfig } from '../src/config.js';
 import { NullPrinter } from '../src/printer/transport.js';
 import { buildServer, type BridgeServer } from '../src/server.js';
@@ -76,6 +77,7 @@ describe('serveur HTTPS natif', () => {
     });
     const config = parseConfig({
       token: TOKEN,
+      allowedOrigins: ['https://pos.ma-papeterie.fr'],
       tpe: { host: sim.host, port: sim.port, simulate: true },
       printer: { type: 'none' },
       tls: { certPath: fixture('cert.pem'), keyPath: fixture('key.pem') },
@@ -104,6 +106,69 @@ describe('serveur HTTPS natif', () => {
     const res = await httpsGet(port, '/health');
     expect(res.status).toBe(200);
     expect(JSON.parse(res.body)).toMatchObject({ ok: true, version: '0.1.0-tls', simulate: true });
+  });
+
+  it('la page https de la caisse peut encaisser et suivre le paiement en wss', async () => {
+    const origin = 'https://pos.ma-papeterie.fr';
+    const base = { host: '127.0.0.1', port, rejectUnauthorized: false };
+    let frames = '';
+    const socket = await new Promise<Duplex>((resolve, reject) => {
+      const req = request({
+        ...base,
+        path: `/events?token=${TOKEN}`,
+        headers: {
+          Origin: origin,
+          Connection: 'Upgrade',
+          Upgrade: 'websocket',
+          'Sec-WebSocket-Version': '13',
+          'Sec-WebSocket-Key': 'dGhlIHNhbXBsZSBub25jZQ==',
+        },
+      });
+      req.on('upgrade', (_res, stream, head) => {
+        frames += head.toString('utf8');
+        stream.on('data', (chunk: Buffer) => (frames += chunk.toString('utf8')));
+        resolve(stream);
+      });
+      req.on('response', (res) => reject(new Error(`pas de WebSocket : ${res.statusCode}`)));
+      req.on('error', reject);
+      req.end();
+    });
+
+    const paid = await new Promise<{ status: number; origin: unknown; body: string }>(
+      (resolve, reject) => {
+        const req = request(
+          {
+            ...base,
+            path: '/payment',
+            method: 'POST',
+            headers: {
+              Origin: origin,
+              'Content-Type': 'application/json',
+              'X-Bridge-Token': TOKEN,
+            },
+          },
+          (res) => {
+            let body = '';
+            res.on('data', (chunk: Buffer) => (body += chunk.toString('utf8')));
+            res.on('end', () =>
+              resolve({
+                status: res.statusCode ?? 0,
+                origin: res.headers['access-control-allow-origin'],
+                body,
+              }),
+            );
+          },
+        );
+        req.on('error', reject);
+        req.end(JSON.stringify({ txn_id: 'tls-1', amount_cents: 100, kind: 'debit' }));
+      },
+    );
+
+    expect(paid).toMatchObject({ status: 200, origin });
+    expect(JSON.parse(paid.body)).toMatchObject({ status: 'approved' });
+    await vi.waitFor(() => expect(frames).toContain('"phase":"done"'));
+    expect(frames).toContain('"type":"hello"');
+    socket.destroy();
   });
 
   it('les routes protégées exigent toujours le jeton', async () => {

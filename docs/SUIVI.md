@@ -1,6 +1,6 @@
 # Suivi du chantier
 
-État au 29/12/2026. À mettre à jour avant chaque pause ou changement de session. Au retour, vérifier
+État au 31/12/2026. À mettre à jour avant chaque pause ou changement de session. Au retour, vérifier
 l'état réel du dépôt, puis reprendre à la première étape non cochée.
 
 ## Objectif
@@ -9,32 +9,35 @@ Fiabiliser la caisse (ventes, acomptes, factures, données lues) et le pont TPE,
 pont 0.2.2 sur le PC comptoir et le valider sur le vrai TPE. Depuis le 28/12/2026 : voir et corriger
 les opérations carte et chèques en écart à la clôture (0.8.0), montant encaissé compris (0.9.0).
 Depuis le 29/12/2026 : ajouter une opération manquante et ne plus perdre de signature Fiskaly
-(0.10.0), puis régler une vente en plusieurs paiements (0.11.0).
+(0.10.0), puis régler une vente en plusieurs paiements (0.11.0). Le 31/12/2026 : client Fiskaly aligné
+sur la spécification officielle, points restants du suivi traités.
 
 ## Où on en est
 
-| Élément                                            | État                                                                           |
-| -------------------------------------------------- | ------------------------------------------------------------------------------ |
-| Branche par défaut                                 | `claude/pos-nf525-papeterie-lkcvsl`, commit `74f70c0` (il n'y a pas de `main`) |
-| Branche de travail                                 | `claude/keen-turing-b15cw3`                                                    |
-| PR #49 (fiabilité)                                 | fusionnée, `162fe81`                                                           |
-| PR #50 (déploiement TPE)                           | fusionnée, `00b764d`                                                           |
-| PR #51 (suivi)                                     | fusionnée, `404531a`                                                           |
-| PR #52 (points connus)                             | fusionnée, `734e0bd`                                                           |
-| PR #53 (panne Fiskaly)                             | fusionnée, `59adbb0`                                                           |
-| PR #54 (suivi)                                     | fusionnée, `fdccc65`                                                           |
-| PR #55 (0.8.0, écarts carte et chèques)            | fusionnée, `b59e9b3`                                                           |
-| PR #56 (suivi)                                     | fusionnée, `be09a2b`                                                           |
-| PR #57 (0.9.0, montant encaissé)                   | fusionnée, `6c4791d`                                                           |
-| PR #58 (test Échap, suivi)                         | fusionnée, `ddc4ed6`                                                           |
-| PR #59 (suivi)                                     | fusionnée, `90fe507`                                                           |
-| PR #60 (0.10.0, opérations manquantes, signatures) | fusionnée, `03c83a8`                                                           |
-| PR #61 (suivi)                                     | fusionnée, `4c735a6`                                                           |
-| PR #62 (0.11.0, paiement multiple)                 | fusionnée, `74f70c0`                                                           |
-| Caisse (Netlify)                                   | `74f70c0` publié en production le 29/12/2026 à 16:24 UTC (0.11.0)              |
-| Edge Functions (Pos)                               | à jour sur `74f70c0`, `deploy-supabase.yml` le 29/12/2026 à 16:26 UTC          |
-| Base Pos                                           | à jour, `20261231100000` comprise (0.11.0)                                     |
-| Pont TPE                                           | paquet 0.2.2 prêt, **installation sur le PC comptoir non confirmée**           |
+| Élément                                            | État                                                                                |
+| -------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| Branche par défaut                                 | `claude/pos-nf525-papeterie-lkcvsl`, commit `1b3a904` (il n'y a pas de `main`)      |
+| Branche de travail                                 | `claude/keen-turing-b15cw3`                                                         |
+| PR #49 (fiabilité)                                 | fusionnée, `162fe81`                                                                |
+| PR #50 (déploiement TPE)                           | fusionnée, `00b764d`                                                                |
+| PR #51 (suivi)                                     | fusionnée, `404531a`                                                                |
+| PR #52 (points connus)                             | fusionnée, `734e0bd`                                                                |
+| PR #53 (panne Fiskaly)                             | fusionnée, `59adbb0`                                                                |
+| PR #54 (suivi)                                     | fusionnée, `fdccc65`                                                                |
+| PR #55 (0.8.0, écarts carte et chèques)            | fusionnée, `b59e9b3`                                                                |
+| PR #56 (suivi)                                     | fusionnée, `be09a2b`                                                                |
+| PR #57 (0.9.0, montant encaissé)                   | fusionnée, `6c4791d`                                                                |
+| PR #58 (test Échap, suivi)                         | fusionnée, `ddc4ed6`                                                                |
+| PR #59 (suivi)                                     | fusionnée, `90fe507`                                                                |
+| PR #60 (0.10.0, opérations manquantes, signatures) | fusionnée, `03c83a8`                                                                |
+| PR #61 (suivi)                                     | fusionnée, `4c735a6`                                                                |
+| PR #62 (0.11.0, paiement multiple)                 | fusionnée, `74f70c0`                                                                |
+| PR #63 (suivi)                                     | fusionnée, `1b3a904`                                                                |
+| PR #64 (Fiskaly, pont, tests SQL)                  | ouverte en brouillon                                                                |
+| Caisse (Netlify)                                   | `1b3a904` publié en production le 30/12/2026 à 12:36 UTC (0.11.0)                   |
+| Edge Functions (Pos)                               | déployées sur `74f70c0` le 29/12/2026 à 16:26 UTC, **à redéployer après la PR #64** |
+| Base Pos                                           | à jour, `20261231100000` comprise (0.11.0)                                          |
+| Pont TPE                                           | paquet 0.2.2 prêt, **installation sur le PC comptoir non confirmée**                |
 
 ## Fait
 
@@ -107,7 +110,24 @@ Depuis le 29/12/2026 : ajouter une opération manquante et ne plus perdre de sig
 - Le serveur acceptait déjà plusieurs règlements par ticket : seule la caisse change, plus une
   migration de version. Règles : `docs/SPEC.md` §12.10.
 
+**PR #64 (points restants du suivi)**
+
+- Fiskaly : l'ancien client ne suivait pas l'API réelle. Réécrit d'après la spécification officielle
+  SIGN FR `2026-06-01` : `INTENTION` puis `TRANSACTION`, clés d'idempotence, mise en service de la
+  caisse, recherche du ticket après 23 h. Nouveau secret `FISKALY_LOCATION_ID`. Règles :
+  `docs/SPEC.md` §14.1.
+- Clôtures Fiskaly : relevées, mais plus rattachées aux clôtures de la caisse.
+- Tests SQL 02 et 08 : dates relatives au jour du test.
+- Pont sous Linux : commandes d'installation, de mise à jour et de retour arrière du README réécrites.
+- Pont en HTTPS : essai complet, test automatisé du paiement et des événements `wss`. Caddy n'est pas
+  nécessaire.
+
 ## Décisions
+
+- Clôtures Fiskaly non rattachées : Fiskaly ne documente pas la période couverte. Un rattachement
+  deviné donnerait une preuve fausse.
+- Recherche d'un ticket Fiskaly non concluante : erreur, jamais de nouvel envoi à l'aveugle, qui
+  signerait deux fois le même ticket.
 
 - CB débitée et total non réglé (0.11.0) : retour au panier permis en vente, brouillon conservé. Le
   client peut renoncer au second paiement. Une fois le total réglé, la feuille reste verrouillée.
@@ -140,39 +160,41 @@ Depuis le 29/12/2026 : ajouter une opération manquante et ne plus perdre de sig
 
 ## Tests exécutés
 
-| Contrôle                                                 | Version   | Résultat                                |
-| -------------------------------------------------------- | --------- | --------------------------------------- |
-| CI (`ci`, `e2e`, Semgrep)                                | `9ef8cc7` | réussi                                  |
-| Tests unitaires : core 192, app 221, scripts 38          | PR #49    | réussis                                 |
-| Tests unitaires du pont : 67                             | PR #50    | réussis                                 |
-| e2e en local                                             | PR #49    | 30 réussis, 3 ignorés (captures)        |
-| Script d'installation, PowerShell 7 sous Linux           | PR #50    | réussi, services Windows simulés        |
-| Paquet 0.2.2 : installation, paiement simulé 1 €         | `00b764d` | réussi, même environnement simulé       |
-| Tests unitaires : app 224, scripts 46, core 192, pont 67 | PR #52    | réussis                                 |
-| e2e en local                                             | PR #52    | 30 réussis, 3 ignorés (captures)        |
-| Test SQL 22, PostgreSQL 16 local                         | PR #52    | réussi, échoue avec l'ancienne fonction |
-| CI (`ci`, `e2e`, Semgrep)                                | `734e0bd` | réussi                                  |
-| Panne Fiskaly : tests unitaires, scripts 60              | PR #53    | réussis, 8 échouent avec l'ancien code  |
-| CI (`ci`, `e2e`, Semgrep)                                | `59adbb0` | réussi                                  |
-| Tests unitaires : core 198, app 224, pont 67, scripts 60 | 0.8.0     | réussis                                 |
-| e2e en local                                             | 0.8.0     | 31 réussis, 3 ignorés (captures)        |
-| Test SQL 23, PostgreSQL 16 local                         | 0.8.0     | réussi                                  |
-| Tests unitaires : core 201, app 224, pont 67, scripts 60 | 0.9.0     | réussis                                 |
-| e2e en local                                             | 0.9.0     | 32 réussis, 3 ignorés (captures)        |
-| Tests SQL 23 et 24, PostgreSQL 16 local                  | 0.9.0     | réussis                                 |
-| CI (`ci`, `e2e`, Semgrep)                                | `6c4791d` | réussi, `e2e` à la relance              |
-| CI (`ci`, `e2e`, Semgrep)                                | `ddc4ed6` | réussi                                  |
-| Tests unitaires : core 205, app 224, pont 67, scripts 67 | 0.10.0    | réussis                                 |
-| e2e en local                                             | 0.10.0    | 35 réussis, 3 ignorés (captures)        |
-| Tests SQL 22 à 26, PostgreSQL 16 local                   | 0.10.0    | réussis                                 |
-| CI (`ci`, `e2e`, Semgrep)                                | `03c83a8` | réussi                                  |
-| Tests unitaires : core 205, app 230, pont 67, scripts 67 | 0.11.0    | réussis                                 |
-| e2e en local                                             | 0.11.0    | 36 réussis, 3 ignorés (captures)        |
-| Migrations complètes, tests SQL 22 à 26, PostgreSQL 16   | 0.11.0    | réussis                                 |
-| CI (`ci`, `e2e`, Semgrep)                                | `74f70c0` | réussi                                  |
-
-Tests SQL 02 et 08 en échec en local le 28/12/2026 (`BUSINESS_AT_OUT_OF_RANGE`) : leurs dates fixes
-sont trop anciennes. Non comparé avec l'ancien code.
+| Contrôle                                                                         | Version   | Résultat                                |
+| -------------------------------------------------------------------------------- | --------- | --------------------------------------- |
+| CI (`ci`, `e2e`, Semgrep)                                                        | `9ef8cc7` | réussi                                  |
+| Tests unitaires : core 192, app 221, scripts 38                                  | PR #49    | réussis                                 |
+| Tests unitaires du pont : 67                                                     | PR #50    | réussis                                 |
+| e2e en local                                                                     | PR #49    | 30 réussis, 3 ignorés (captures)        |
+| Script d'installation, PowerShell 7 sous Linux                                   | PR #50    | réussi, services Windows simulés        |
+| Paquet 0.2.2 : installation, paiement simulé 1 €                                 | `00b764d` | réussi, même environnement simulé       |
+| Tests unitaires : app 224, scripts 46, core 192, pont 67                         | PR #52    | réussis                                 |
+| e2e en local                                                                     | PR #52    | 30 réussis, 3 ignorés (captures)        |
+| Test SQL 22, PostgreSQL 16 local                                                 | PR #52    | réussi, échoue avec l'ancienne fonction |
+| CI (`ci`, `e2e`, Semgrep)                                                        | `734e0bd` | réussi                                  |
+| Panne Fiskaly : tests unitaires, scripts 60                                      | PR #53    | réussis, 8 échouent avec l'ancien code  |
+| CI (`ci`, `e2e`, Semgrep)                                                        | `59adbb0` | réussi                                  |
+| Tests unitaires : core 198, app 224, pont 67, scripts 60                         | 0.8.0     | réussis                                 |
+| e2e en local                                                                     | 0.8.0     | 31 réussis, 3 ignorés (captures)        |
+| Test SQL 23, PostgreSQL 16 local                                                 | 0.8.0     | réussi                                  |
+| Tests unitaires : core 201, app 224, pont 67, scripts 60                         | 0.9.0     | réussis                                 |
+| e2e en local                                                                     | 0.9.0     | 32 réussis, 3 ignorés (captures)        |
+| Tests SQL 23 et 24, PostgreSQL 16 local                                          | 0.9.0     | réussis                                 |
+| CI (`ci`, `e2e`, Semgrep)                                                        | `6c4791d` | réussi, `e2e` à la relance              |
+| CI (`ci`, `e2e`, Semgrep)                                                        | `ddc4ed6` | réussi                                  |
+| Tests unitaires : core 205, app 224, pont 67, scripts 67                         | 0.10.0    | réussis                                 |
+| e2e en local                                                                     | 0.10.0    | 35 réussis, 3 ignorés (captures)        |
+| Tests SQL 22 à 26, PostgreSQL 16 local                                           | 0.10.0    | réussis                                 |
+| CI (`ci`, `e2e`, Semgrep)                                                        | `03c83a8` | réussi                                  |
+| Tests unitaires : core 205, app 230, pont 67, scripts 67                         | 0.11.0    | réussis                                 |
+| e2e en local                                                                     | 0.11.0    | 36 réussis, 3 ignorés (captures)        |
+| Migrations complètes, tests SQL 22 à 26, PostgreSQL 16                           | 0.11.0    | réussis                                 |
+| CI (`ci`, `e2e`, Semgrep)                                                        | `74f70c0` | réussi                                  |
+| Tests SQL 01 à 26, PostgreSQL 16 local (03 non jouable seul : vecteurs à coller) | PR #64    | réussis                                 |
+| Corps Fiskaly validés contre la spécification `2026-06-01`                       | PR #64    | 7 sur 7 conformes                       |
+| Tests unitaires : core 205, app 230, pont 68, scripts 80                         | PR #64    | réussis                                 |
+| README Linux exécuté tel quel, conteneur, `systemctl` simulé                     | PR #64    | réussi                                  |
+| Pont en HTTPS et `wss`, certificat d'une autorité de test, TPE simulé            | PR #64    | réussi                                  |
 
 Échec intermittent de `sale.spec.ts:171` (touche Échap sur la feuille de paiement) : vu une fois
 pendant la PR #49, puis deux fois de suite sur `6c4791d`, alors que le même code passait sur la PR #57.
@@ -182,10 +204,9 @@ ferme la feuille. À partir de 20 ms, tout passe. Le test appuie donc de nouveau
 ouverte (PR #58). La caisse n'est pas modifiée. La relance sur `6c4791d` a réussi sans changement de
 code, et `e2e` passe sur `ddc4ed6`. Lien entre cette cause et l'échec en CI non prouvé.
 
-**Jamais testé** : vrai Windows avec PowerShell 5.1, vrai TPE, pont en HTTPS, commandes Linux du
-README du pont, appel en production des Edge Functions modifiées,
-correction ou ajout sur une vraie clôture, signature par le vrai service Fiskaly, vente réglée par deux
-cartes sur le vrai TPE.
+**Jamais testé** : vrai Windows avec PowerShell 5.1, vrai TPE, pont Linux sur un vrai `systemd`, pont
+en HTTPS depuis un iPad, appel en production des Edge Functions modifiées, correction ou ajout sur une
+vraie clôture, signature par le vrai service Fiskaly, vente réglée par deux cartes sur le vrai TPE.
 
 ## Prochaines actions
 
@@ -201,6 +222,7 @@ immuables. Utiliser `TEST-01`.
        déployées, [x] Netlify vérifié, le 29/12/2026.
        Version 0.11.0 : [x] PR #62 fusionnée, [x] « Supabase Preview » terminé, [x] base et fonctions
        déployées, [x] Netlify vérifié, le 29/12/2026.
+       PR #64 : [ ] fusionner, [ ] lancer `deploy-supabase.yml` (Edge Functions, aucune migration).
        Reste en boutique, dans cet ordre :
        [ ] cliquer « Mettre à jour » sur chaque caisse, version attendue : 0.11.0,
        [ ] Réglages, « Signatures Fiskaly » : relever le nombre de tickets en échec et le message
@@ -221,6 +243,7 @@ immuables. Utiliser `TEST-01`.
 6. [ ] Envoyer un ticket par e-mail et ouvrir une valorisation d'inventaire. Cela contrôle
        `pos-send-receipt` et `pos-inventory-valuation` en production.
 7. [ ] Contrôler `pos-admin-invoice` à la prochaine facture réelle.
+8. [ ] Fiskaly TEST : clés et `FISKALY_LOCATION_ID`, puis `docs/BASCULE.md`, J-5.
 
 En cas d'échec du pont : relancer le script avec `-Rollback`.
 
@@ -230,8 +253,9 @@ Aucun côté code. Les actions 0 à 6 demandent un accès au PC comptoir, aux ca
 
 ## Points connus, non traités
 
-- Fiskaly : chemins et format des enregistrements non confirmés avec la documentation SIGN FR, faute
-  d'accès. À vérifier sur l'environnement TEST avant de passer une caisse en `live`
-  (`docs/BASCULE.md`, J-5).
+- Fiskaly : format conforme à la spécification, mais aucun appel réel, faute de clés TEST. Trois points
+  à faire valider par Fiskaly avant `live` : ticket envoyé en retard sans mode `REPLAY`, TVA à 0 % en
+  `NOT_SUBJECT`, carte en `OTHER` (`docs/SPEC.md` §14.1, `docs/BASCULE.md`, J-5).
+- Clôtures Fiskaly non rattachées à `pos_closings` : attend une réponse de Fiskaly sur leur période.
 - Tickets `failed` en production : nombre inconnu. À lire dans Réglages, « Signatures Fiskaly »
   (disponible depuis la 0.10.0).

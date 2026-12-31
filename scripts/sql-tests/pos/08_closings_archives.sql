@@ -60,7 +60,8 @@ BEGIN
   SELECT value INTO v_tol_old FROM public.pos_settings WHERE key = 'clock_tolerance';
   ALTER TABLE public.pos_settings DISABLE TRIGGER trg_pos_settings_guard;
   ALTER TABLE public.pos_settings DISABLE TRIGGER trg_pos_settings_jet;
-  UPDATE public.pos_settings SET value = '{"online_minutes":600000,"offline_hours":72,"future_minutes":5}'::jsonb
+  -- 20 ans : les ventes simulées sont à dates fixes, le test ne doit pas périmer.
+  UPDATE public.pos_settings SET value = '{"online_minutes":10512000,"offline_hours":72,"future_minutes":5}'::jsonb
   WHERE key = 'clock_tolerance';
   v_session := public.pos_open_session(v_reg, 0, v_cashier);
 

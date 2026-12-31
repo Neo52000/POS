@@ -81,8 +81,31 @@ le LAN (TCP 8888 et 9100) si le pare-feu bloque les connexions sortantes.
 
 ## 4. Linux (systemd)
 
-Voir l'en-tête de `deploy/tpe-bridge.service` : utilisateur dédié `tpebridge`, dossier
-`/opt/tpe-bridge`, `systemctl enable --now tpe-bridge`, journal via `journalctl -u tpe-bridge -f`.
+Prérequis : Node.js ≥ 20 dans `/usr/bin/node` (chemin fixé par l'unité, à adapter dans
+`ExecStart` si `command -v node` répond autre chose). Commandes à lancer depuis le dossier autonome
+de l'étape 1.
+
+```bash
+# installation
+sudo useradd --system --home /opt/tpe-bridge --shell /usr/sbin/nologin tpebridge
+sudo mkdir -p /opt/tpe-bridge
+sudo cp -r dist node_modules package.json deploy /opt/tpe-bridge/
+sudo cp bridge.config.example.json /opt/tpe-bridge/bridge.config.json
+sudo chown -R tpebridge:tpebridge /opt/tpe-bridge
+sudo chmod 600 /opt/tpe-bridge/bridge.config.json
+sudo cp deploy/tpe-bridge.service /etc/systemd/system/
+sudo systemctl daemon-reload
+```
+
+Remplissez `/opt/tpe-bridge/bridge.config.json` (étape 2, jeton aléatoire :
+`openssl rand -hex 24`). Avec `tls`, placez les deux fichiers PEM dans `/opt/tpe-bridge/tls/`,
+puis `sudo chown -R tpebridge:tpebridge /opt/tpe-bridge/tls` et
+`sudo chmod 600 /opt/tpe-bridge/tls/privkey.pem`. Démarrez :
+
+```bash
+sudo systemctl enable --now tpe-bridge
+journalctl -u tpe-bridge -f
+```
 
 ## 5. Vérifications
 
@@ -123,22 +146,41 @@ powershell -ExecutionPolicy Bypass -File .\deploy\windows-install.ps1 -Rollback
 
 `precedent\` ne garde qu'une version : chaque mise à jour remplace la précédente.
 
-**Linux** (depuis le dossier autonome)
+**Linux** (depuis le nouveau dossier autonome)
 
 ```bash
+# mise à jour
 sudo systemctl stop tpe-bridge
-cd /opt/tpe-bridge && sudo rm -rf precedent && sudo mkdir precedent
-sudo mv dist node_modules package.json precedent/ && cd -
-sudo cp -r dist node_modules package.json /opt/tpe-bridge/
+sudo rm -rf /opt/tpe-bridge/precedent
+sudo mkdir /opt/tpe-bridge/precedent
+(cd /opt/tpe-bridge && for f in dist node_modules package.json deploy; do [ ! -e "$f" ] || sudo mv "$f" precedent/; done)
+sudo cp -r dist node_modules package.json deploy /opt/tpe-bridge/
 sudo chown -R tpebridge:tpebridge /opt/tpe-bridge
+sudo cp deploy/tpe-bridge.service /etc/systemd/system/
+sudo systemctl daemon-reload
 sudo systemctl start tpe-bridge
+curl http://127.0.0.1:8787/health
 ```
 
-Retour arrière : arrêtez le service, supprimez `dist`, `node_modules` et `package.json`, remontez
-ceux de `precedent/`, redémarrez. `bridge.config.json` n'est jamais modifié.
+`/health` doit renvoyer la nouvelle version. Si vous avez modifié l'unité à la main (chemin de
+Node par exemple), reportez la modification après la copie.
 
-## 7. iPad (plus tard)
+Retour arrière :
 
-Safari refuse `http://<ip-du-pc>:8787` depuis une PWA HTTPS (contenu mixte). Prévu : écouter
-sur l'IP LAN (`http.host`), certificat Let's Encrypt via DNS-01 pour un nom du type
-`bridge.ma-papeterie.fr` résolu vers l'IP privée, et terminaison TLS devant le pont (Caddy).
+```bash
+# retour arrière
+sudo test -d /opt/tpe-bridge/precedent/dist && sudo systemctl stop tpe-bridge && (
+  cd /opt/tpe-bridge && sudo rm -rf dist node_modules package.json deploy && sudo mv precedent/* .
+) && sudo systemctl start tpe-bridge
+```
+
+Sans version précédente, la commande ne fait rien. `bridge.config.json` et `tls/` ne sont jamais modifiés.
+
+## 7. iPad
+
+Safari refuse `http://<ip-du-pc>:8787` depuis une PWA HTTPS (contenu mixte). Le pont sert donc
+lui-même le HTTPS (clé `tls`, étape 2), sans Caddy ni autre relais : écoute sur le réseau local
+(`http.host`), certificat Let's Encrypt via DNS-01 pour `bridge.ma-papeterie.fr` résolu vers l'IP
+privée. Certificat relu au démarrage seulement : redémarrez le service après chaque
+renouvellement. Détail : `docs/TPE-CAISSE-AP.md` §9, `docs/BASCULE.md` (J-4). `/health` se contrôle
+alors par `curl https://bridge.ma-papeterie.fr:8787/health`.

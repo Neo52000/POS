@@ -114,8 +114,9 @@ archivage (automatique, voir §4).
 
 **Mécanisme**
 
-- Signature électronique Fiskaly SIGN FR de chaque ticket et de chaque clôture
-  (`pos_transactions.fiskaly_signature`, `pos_closings.fiskaly_closing_id`). Un échec de signature
+- Signature électronique Fiskaly SIGN FR de chaque ticket
+  (`pos_transactions.fiskaly_signature`). Fiskaly signe aussi ses propres clôtures, relevées par
+  `pos-closings-sync` mais non rattachées à celles de la caisse (SPEC §14.1). Un échec de signature
   n'empêche pas la vente : statut `pending_signature`, rejoué toutes les 2 min (`pos-sign-pending`).
   Caisse `live` (0.4.0) : jamais de signature simulée — sans `FISKALY_MODE=live`, clés et
   `FISKALY_BASE_URL` LIVE, le ticket reste `pending_signature` (`FISKALY_NOT_CONFIGURED`) ; la base

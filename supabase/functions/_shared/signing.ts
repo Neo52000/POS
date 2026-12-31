@@ -1,8 +1,10 @@
 import type { SupabaseClient } from 'jsr:@supabase/supabase-js@2';
 import {
+  FiskalyError,
   FiskalyUnavailableError,
   getFiskalyClient,
   isFiskalyNotConfigured,
+  isFiskalyId,
   type FiskalyRegister,
   type TransactionForSigning,
 } from './fiskaly/index.ts';
@@ -32,15 +34,20 @@ export async function loadTransactionFull(db: SupabaseClient, transactionId: str
   return data as Json;
 }
 
-async function ensureSystemId(db: SupabaseClient, register: Json): Promise<string> {
-  if (register.fiskaly_system_id) return String(register.fiskaly_system_id);
+async function ensureSystemId(db: SupabaseClient, register: Json, software: Json | null): Promise<string> {
   const fiskaly = getFiskalyClient(register);
+  const known = register.fiskaly_system_id ? String(register.fiskaly_system_id) : null;
+  // Un identifiant de simulation (`mock-system-…`) ne vaut rien pour le client réel.
+  if (known && (fiskaly.mode === 'mock' || isFiskalyId(known))) return known;
   const reg: FiskalyRegister = {
     id: String(register.id),
     code: String(register.code),
     label: register.label ?? null,
     fiskaly_env: register.fiskaly_env === 'live' ? 'live' : 'test',
     fiskaly_system_id: null,
+    software: software?.name && software?.version
+      ? { name: String(software.name), version: String(software.version) }
+      : null,
   };
   const systemId = await fiskaly.commissionSystem(reg);
   // Écriture tracée (0.4.0 lot 3) : RPC admin, JET register_change avec motif.
@@ -53,14 +60,41 @@ async function ensureSystemId(db: SupabaseClient, register: Json): Promise<strin
   return systemId;
 }
 
-function toSigningInput(full: Json): TransactionForSigning {
+/** Reçu d'origine d'un remboursement : Fiskaly exige son identifiant, donc sa signature. */
+async function loadOriginal(
+  db: SupabaseClient,
+  t: Json,
+  mode: 'mock' | 'live',
+): Promise<TransactionForSigning['original']> {
+  if (t.kind !== 'refund' || mode === 'mock') return null;
+  const { data, error } = await db
+    .from('pos_transactions')
+    .select('ticket_number, business_at, signature_status, fiskaly_record_id')
+    .eq('id', String(t.refund_of_transaction_id))
+    .single();
+  if (error || !data) throw new Error(`pos_transactions(origine): ${error?.message ?? 'introuvable'}`);
+  const o = data as Json;
+  const code = ticketCode(String(o.business_at), Number(o.ticket_number));
+  if (o.signature_status === 'pending_signature') {
+    throw new FiskalyUnavailableError(`Remboursement en attente de la signature du ticket d'origine ${code}`);
+  }
+  if (o.signature_status !== 'signed' || !isFiskalyId(String(o.fiskaly_record_id ?? ''))) {
+    throw new FiskalyError(`Ticket d'origine ${code} non signé par Fiskaly : correction impossible`);
+  }
+  return { record_id: String(o.fiskaly_record_id), ticket_code: code };
+}
+
+function toSigningInput(full: Json, original: TransactionForSigning['original']): TransactionForSigning {
   const t: Json = full.transaction;
   return {
     id: String(t.id),
-    retry: Number(t.signature_attempts ?? 0) > 0,
     ticket_number: Number(t.ticket_number),
     ticket_code: ticketCode(String(t.business_at), Number(t.ticket_number)),
     kind: t.kind === 'refund' ? 'refund' : 'sale',
+    cashier_id: String(t.cashier_id ?? ''),
+    change_cents: Number(t.change_cents ?? 0),
+    refund_reason: t.refund_reason ?? null,
+    original,
     business_at: String(t.business_at),
     register_code: String(full.register?.code ?? ''),
     hash: String(t.hash),
@@ -76,6 +110,7 @@ function toSigningInput(full: Json): TransactionForSigning {
     })),
     lines: (full.lines ?? []).map((l: Json) => ({
       line_no: Number(l.line_no),
+      product_ref: l.sku || l.ean || null,
       label: String(l.label),
       qty: Number(l.qty),
       unit_price_ttc_cents: Number(l.unit_price_ttc_cents),
@@ -105,8 +140,9 @@ export async function signTransaction(db: SupabaseClient, transactionId: string)
   try {
     // Lève FISKALY_NOT_CONFIGURED pour une caisse live sans client réel (jamais de mock).
     const fiskaly = getFiskalyClient(full.register ?? {});
-    const systemId = await ensureSystemId(db, full.register ?? {});
-    const sig = await fiskaly.createTransactionRecord(systemId, toSigningInput(full));
+    const systemId = await ensureSystemId(db, full.register ?? {}, full.settings?.software ?? null);
+    const original = await loadOriginal(db, t, fiskaly.mode);
+    const sig = await fiskaly.createTransactionRecord(systemId, toSigningInput(full, original));
     const { error } = await db.rpc('pos_mark_signature', {
       p_transaction_id: transactionId,
       p_status: 'signed',

@@ -1,6 +1,6 @@
 // =============================================================================
 // Résolution de la configuration Fiskaly par caisse — module PUR (aucune API Deno).
-// Testé par Vitest (`scripts/fiskaly-config.test.ts`).
+// Testé par Vitest (`scripts/fiskaly/config.test.ts`).
 //
 // Règles NF525 (lot 1, 0.4.0) :
 //   - caisse `live` : client réel obligatoire. Jamais de repli silencieux sur le mock :
@@ -19,11 +19,20 @@ export interface FiskalyEnvVars {
   apiKey?: string | null;
   apiSecret?: string | null;
   baseUrl?: string | null;
+  /** Location Fiskaly du magasin, nécessaire à la seule mise en service d'une caisse. */
+  locationId?: string | null;
 }
 
 export type FiskalyResolvedConfig =
   | { kind: 'mock'; env: FiskalyEnvName }
-  | { kind: 'live'; env: FiskalyEnvName; baseUrl: string; apiKey: string; apiSecret: string };
+  | {
+      kind: 'live';
+      env: FiskalyEnvName;
+      baseUrl: string;
+      apiKey: string;
+      apiSecret: string;
+      locationId: string | null;
+    };
 
 export const FISKALY_NOT_CONFIGURED = 'FISKALY_NOT_CONFIGURED';
 
@@ -73,6 +82,7 @@ export function resolveFiskalyConfig(
   const apiKey = clean(vars.apiKey);
   const apiSecret = clean(vars.apiSecret);
   const baseUrl = clean(vars.baseUrl).replace(/\/+$/, '');
+  const locationId = clean(vars.locationId) || null;
   const urlEnv = baseUrl ? classifyFiskalyUrl(baseUrl) : null;
 
   if (env === 'live') {
@@ -84,7 +94,7 @@ export function resolveFiskalyConfig(
     if (urlEnv !== 'live') {
       throw new FiskalyNotConfiguredError(`caisse live et FISKALY_BASE_URL non LIVE (${baseUrl})`);
     }
-    return { kind: 'live', env, baseUrl, apiKey, apiSecret };
+    return { kind: 'live', env, baseUrl, apiKey, apiSecret, locationId };
   }
 
   // Caisse de test : le mock reste autorisé (développement, recette).
@@ -93,5 +103,5 @@ export function resolveFiskalyConfig(
   if (urlEnv === 'live') {
     throw new FiskalyNotConfiguredError(`caisse de test et FISKALY_BASE_URL LIVE (${baseUrl})`);
   }
-  return { kind: 'live', env, baseUrl, apiKey, apiSecret };
+  return { kind: 'live', env, baseUrl, apiKey, apiSecret, locationId };
 }
