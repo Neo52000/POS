@@ -57,7 +57,14 @@ describe('resolveFiskalyConfig — caisse live (jamais de mock)', () => {
   it('configuration complète : client réel', () => {
     expect(
       resolveFiskalyConfig({ mode: 'live', ...KEYS, baseUrl: `${LIVE_URL}/` }, 'live'),
-    ).toEqual({ kind: 'live', env: 'live', baseUrl: LIVE_URL, apiKey: 'k', apiSecret: 's' });
+    ).toEqual({
+      kind: 'live',
+      env: 'live',
+      baseUrl: LIVE_URL,
+      apiKey: 'k',
+      apiSecret: 's',
+      locationId: null,
+    });
   });
 });
 

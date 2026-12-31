@@ -128,7 +128,7 @@ Port 8787, JSON, header `X-Bridge-Token` obligatoire (sauf `/health`), CORS stri
 - **Projet `ma-papeterie`** (données métier) : la PWA lit le catalogue directement (clé anon `VITE_CATALOG_SUPABASE_URL` / `VITE_CATALOG_SUPABASE_ANON_KEY`, RPC `pos_search_products`, `pos_product_by_ean`, SECURITY INVOKER). Les données protégées passent par les Edge Functions de Pos qui appellent les RPC ma-papeterie (`pos_customer_lookup`, `pos_customer_open_quotes`, `pos_resolve_cart_prices`, `pos_apply_stock_movements`) avec le secret `MAPAP_SERVICE_ROLE_KEY` (+ `MAPAP_SUPABASE_URL`).
 - **Stock** : `pos_finalize_sale` écrit une file `pos_stock_sync` (une ligne par ligne de vente, `idempotency_key = transaction_id:line_no`). `pos-checkout` tente l'application immédiate via `pos_apply_stock_movements` ; le cron `pos-stock-sync` (1 min) rejoue les lignes `pending`. Le stock n'est pas une donnée fiscale : un retard est toléré, jamais une double application.
 - **Auth** : header `Authorization: Bearer <JWT utilisateur Pos>` ; la fonction appelle `auth.getUser(jwt)` puis `rpc('is_pos')` (`pos_user_roles`). Les crons appellent avec le service role de Pos (comparaison stricte).
-- Secrets Pos (Edge) : `FISKALY_MODE` (`mock` | `live`), `FISKALY_BASE_URL` (obligatoire en `live`, aucune valeur par défaut ; LIVE exigée pour une caisse `live`, refusée pour une caisse `test` — §14.1), `FISKALY_API_KEY`, `FISKALY_API_SECRET`, `MAPAP_SUPABASE_URL`, `MAPAP_SERVICE_ROLE_KEY` (+ `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_ANON_KEY` fournis par la plateforme).
+- Secrets Pos (Edge) : `FISKALY_MODE` (`mock` | `live`), `FISKALY_BASE_URL` (obligatoire en `live`, aucune valeur par défaut ; LIVE exigée pour une caisse `live`, refusée pour une caisse `test` — §14.1), `FISKALY_API_KEY`, `FISKALY_API_SECRET`, `FISKALY_LOCATION_ID` (§14.1), `MAPAP_SUPABASE_URL`, `MAPAP_SERVICE_ROLE_KEY` (+ `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_ANON_KEY` fournis par la plateforme).
 - Edge Function supplémentaire `pos-resolve-prices` : `{account_id, lines:[{product_id, qty}]}` → `{prices:[...]}` (proxy de `pos_resolve_cart_prices`).
 
 ## 10. Design (PWA)
@@ -536,11 +536,29 @@ l'imprimante. Mise en service : `docs/IMPRIMANTE-STAR-MPOP.md`.
   503, 504) : même règle, aucune tentative consommée après la première. Une panne longue ne passe
   donc jamais un ticket en `failed`. Les autres erreurs (rejet du ticket, 403, 500, réponse sans
   signature) sont comptées : `failed` à la 50ᵉ, puis la caisse passe au ticket suivant.
-- Réponse perdue (v0.10.0) : l'enregistrement Fiskaly porte l'identifiant du ticket, le même à
-  chaque essai. Dès le deuxième essai, le client lit d'abord cet enregistrement : déjà signé avec la
-  même empreinte, sa signature est reprise sans nouvel envoi ; empreinte différente, erreur 409
-  comptée comme un rejet. Chemins et format à confirmer sur l'environnement TEST de Fiskaly
+- Contrat : API SIGN FR `2026-06-01` (en-tête `X-Api-Version`). Corps des requêtes validés contre la
+  spécification OpenAPI officielle le 31/12/2026. **Aucun appel réel effectué**, faute de clés TEST
   (`docs/BASCULE.md`, J-5).
+- Prérequis dans Fiskaly : organisation UNIT et sa clé d'API, Taxpayer puis Location `BRANCH`, tous
+  deux `COMMISSIONED`. L'identifiant de la Location va dans `FISKALY_LOCATION_ID`. Sans lui, une caisse
+  non mise en service lève `FISKALY_NOT_CONFIGURED`. Le System de la caisse est créé et mis en
+  service à la première vente. En LIVE, un System est facturable dès sa mise en service.
+- Un ticket = deux enregistrements : `INTENTION`, puis `TRANSACTION` (`RECEIPT` pour une vente,
+  `CORRECTION` pour un remboursement, qui cite l'enregistrement d'origine). La signature gardée est
+  celle de la `TRANSACTION`.
+- Réponse perdue : chaque écriture porte une clé d'idempotence stable, tirée du ticket. Fiskaly la
+  retient 24 h : un nouvel essai rend le même enregistrement. Au-delà de 23 h, le client cherche
+  d'abord le ticket dans les enregistrements du System. Déjà signé avec la même empreinte, sa
+  signature est reprise ; empreinte différente, erreur 409 comptée comme un rejet ; recherche
+  non concluante, erreur et aucun envoi.
+- Limite connue : Fiskaly prévoit un rejeu `REPLAY`, limité à 24 h, pour les ventes faites hors ligne.
+  Il n'est pas pris en charge. Un ticket envoyé en retard part comme un ticket normal, avec sa vraie
+  date de vente. À faire valider par Fiskaly avant `live`.
+- Hypothèses à faire valider par Fiskaly : TVA à 0 % envoyée en `NOT_SUBJECT`, carte bancaire envoyée
+  en `OTHER` (le pont ne fournit pas de numéro masqué).
+- Clôtures : `pos-closings-sync` relève les clôtures Fiskaly et les liste dans `unmatched`, sans les
+  rattacher à `pos_closings`. Fiskaly ne documente pas la période couverte par une clôture : un
+  rattachement automatique pourrait être faux. `pos_closings.fiskaly_closing_id` reste donc vide.
 - Tickets `failed` (v0.10.0) : Réglages, « Signatures Fiskaly » (admin), compte par caisse
   (`pos_signature_backlog`) et remise en file avec motif d'au moins 10 caractères
   (`pos_requeue_failed_signatures`, JET `signature_requeued`). Le contenu et le hash du ticket ne
@@ -549,7 +567,8 @@ l'imprimante. Mise en service : `docs/IMPRIMANTE-STAR-MPOP.md`.
   simulée (`pos_signature_is_mock` : record `mock-…`, payload `mock: true` ou `mode: 'mock'`) →
   `FISKALY_MOCK_FOR_LIVE_REGISTER`, ticket inchangé.
 - Tests : `scripts/fiskaly/config.test.ts`, `scripts/fiskaly/unavailable.test.ts`,
-  `scripts/fiskaly/lostResponse.test.ts` (Vitest), `scripts/sql-tests/pos/13_fiskaly_live_guard.sql`,
+  `scripts/fiskaly/lostResponse.test.ts`, `scripts/fiskaly/format.test.ts`,
+  `scripts/fiskaly/closings.test.ts` (Vitest), `scripts/sql-tests/pos/13_fiskaly_live_guard.sql`,
   `scripts/sql-tests/pos/26_requeue_signatures.sql`.
 
 ### 14.2 Clôture Z journalière garantie (lot 2)

@@ -1,7 +1,8 @@
-// Cron nocturne : rapproche les clôtures Fiskaly (produites automatiquement côté Fiskaly)
-// avec pos_closings (renseigne fiskaly_closing_id / fiskaly_payload).
+// Cron nocturne : relève les clôtures signées par Fiskaly sur les trois derniers jours.
+// Le rapprochement avec pos_closings (RPC pos_mark_closing_synced) reste à écrire : il faut d'abord
+// lire sur l'environnement TEST où Fiskaly indique la période d'une clôture.
 import { requireService } from '../_shared/auth.ts';
-import { getFiskalyClient, isFiskalyNotConfigured } from '../_shared/fiskaly/index.ts';
+import { getFiskalyClient, isFiskalyNotConfigured, isFiskalyId } from '../_shared/fiskaly/index.ts';
 import { errorResponse, handleOptions, json } from '../_shared/http.ts';
 
 Deno.serve(async (req) => {
@@ -17,7 +18,6 @@ Deno.serve(async (req) => {
       .eq('is_active', true);
     if (error) throw error;
 
-    let matched = 0;
     const unmatched: string[] = [];
     const notConfigured: string[] = [];
     const modes: Record<string, string> = {};
@@ -34,32 +34,14 @@ Deno.serve(async (req) => {
         continue;
       }
       modes[r.code] = fiskaly.mode;
+      // Identifiant de simulation resté sur une caisse passée au client réel : rien à relever.
+      if (fiskaly.mode === 'live' && !isFiskalyId(r.fiskaly_system_id)) continue;
       const closings = await fiskaly.listClosings(r.fiskaly_system_id, from.toISOString(), to.toISOString());
-      for (const c of closings) {
-        const { data: rows } = await db
-          .from('pos_closings')
-          .select('id, fiskaly_closing_id')
-          .eq('register_id', r.id)
-          .eq('period_type', c.period_type)
-          .gte('period_start', c.period_start)
-          .lt('period_start', c.period_end)
-          .limit(1);
-        const row = (rows ?? [])[0] as { id: string; fiskaly_closing_id: string | null } | undefined;
-        if (!row) {
-          unmatched.push(`${r.code}:${c.period_type}:${c.period_start}`);
-          continue;
-        }
-        if (row.fiskaly_closing_id) continue;
-        const { error: upErr } = await db.rpc('pos_mark_closing_synced', {
-          p_closing_id: row.id,
-          p_fiskaly_closing_id: c.closing_id,
-          p_payload: c.raw ?? null,
-        });
-        if (upErr) throw upErr;
-        matched++;
-      }
+      // La spécification ne donne pas la période d'une clôture : aucun rapprochement automatique
+      // avec pos_closings, plutôt qu'un rapprochement deviné. Chaque clôture est signalée.
+      for (const c of closings) unmatched.push(`${r.code}:${c.period_type}:${c.signed_at ?? '?'}:${c.closing_id}`);
     }
-    return json(200, { modes, matched, unmatched, not_configured: notConfigured });
+    return json(200, { modes, matched: 0, unmatched, not_configured: notConfigured });
   } catch (e) {
     return errorResponse(e);
   }

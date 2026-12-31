@@ -26,6 +26,8 @@ DECLARE
   v_code       text;
   v_detail     text;
   v_n          int;
+  -- Hier à Paris : reste dans la tolérance des ventes hors ligne (72 h), quel que soit le jour du test.
+  v_day        date := (now() AT TIME ZONE 'Europe/Paris')::date - 1;
 BEGIN
   -- ---------------------------------------------------------------- setup
   INSERT INTO public.pos_registers (code, label, is_test) VALUES ('TEST-01', 'Caisse de test SQL', true) ON CONFLICT (code) DO NOTHING;
@@ -47,8 +49,9 @@ BEGIN
   -- attendu : 2000 (HT 1667, TVA 333) + 1055 (HT 1000, TVA 55) + 2697 (HT 2248, TVA 449) = 5752 TTC ; TVA 837 ; HT 4915
   v_base := jsonb_build_object(
     'register_id', v_reg, 'session_id', v_session, 'kind', 'sale',
-    'business_at', '2026-09-23T22:30:00.123Z',      -- 00:30 le 24/09 à Paris -> business_date 2026-09-24
-    'offline_queued', false, 'invoice_requested', true, 'cashier_id', v_cashier,
+    -- 00:30 à Paris, donc encore la veille en UTC -> business_date = v_day
+    'business_at', (v_day + time '00:30:00.123') AT TIME ZONE 'Europe/Paris',
+    'offline_queued', true, 'invoice_requested', true, 'cashier_id', v_cashier,
     'lines', v_lines,
     'payments', '[{"method":"cash","amount_cents":5000},{"method":"cb","amount_cents":1000}]'::jsonb,
     'change_cents', 248,
@@ -68,8 +71,8 @@ BEGIN
   IF (v_txn ->> 'tendered_cents')::bigint <> 6000 OR (v_txn ->> 'change_cents')::bigint <> 248 THEN
     RAISE EXCEPTION 'tendered/change inattendus';
   END IF;
-  IF (v_txn ->> 'business_date') <> '2026-09-24' THEN
-    RAISE EXCEPTION 'business_date Europe/Paris attendue 2026-09-24, obtenu %', v_txn ->> 'business_date';
+  IF (v_txn ->> 'business_date')::date <> v_day THEN
+    RAISE EXCEPTION 'business_date Europe/Paris attendue %, obtenu %', v_day, v_txn ->> 'business_date';
   END IF;
   IF public.pos_canonical_vat_breakdown(v_txn -> 'vat_breakdown') <> '5.50:1000:55:1055;20.00:3915:782:4697' THEN
     RAISE EXCEPTION 'vat_breakdown inattendu : %', public.pos_canonical_vat_breakdown(v_txn -> 'vat_breakdown');
@@ -95,7 +98,7 @@ BEGIN
   INSERT INTO pos_test_results VALUES ('idempotent_replay', true, 'même client_txn_id -> même ticket, aucun nouveau numéro');
 
   -- ------------------------------------------------------ 3. 2e vente chaînée
-  v_res2 := public.pos_finalize_sale(v_base || jsonb_build_object('client_txn_id', gen_random_uuid(), 'business_at', '2026-09-23T10:00:00.000Z'));
+  v_res2 := public.pos_finalize_sale(v_base || jsonb_build_object('client_txn_id', gen_random_uuid(), 'business_at', (v_day + time '12:00') AT TIME ZONE 'Europe/Paris'));
   IF (v_res2 -> 'transaction' ->> 'prev_hash') <> (v_txn ->> 'hash') THEN
     RAISE EXCEPTION 'prev_hash du ticket suivant <> hash précédent';
   END IF;
@@ -205,7 +208,7 @@ BEGIN
      OR v_res2 ->> 'cashier_name' IS NULL OR jsonb_array_length(v_res2 -> 'lines') <> 3 THEN
     RAISE EXCEPTION 'pos_transaction_full incomplet : %', v_res2 - 'lines' - 'payments' - 'transaction';
   END IF;
-  IF NOT EXISTS (SELECT 1 FROM public.pos_today_transactions(v_reg, '2026-09-24'::date) t WHERE t.id = (v_txn ->> 'id')::uuid) THEN
+  IF NOT EXISTS (SELECT 1 FROM public.pos_today_transactions(v_reg, v_day) t WHERE t.id = (v_txn ->> 'id')::uuid) THEN
     RAISE EXCEPTION 'pos_today_transactions ne renvoie pas le ticket du 24/09';
   END IF;
   IF NOT EXISTS (SELECT 1 FROM public.pos_transactions_to_invoice v WHERE v.transaction_id = (v_txn ->> 'id')::uuid) THEN

@@ -28,6 +28,7 @@ export function getFiskalyClient(register: FiskalyRegisterEnv | null | undefined
       apiKey: Deno.env.get('FISKALY_API_KEY'),
       apiSecret: Deno.env.get('FISKALY_API_SECRET'),
       baseUrl: Deno.env.get('FISKALY_BASE_URL'),
+      locationId: Deno.env.get('FISKALY_LOCATION_ID'),
     },
     register?.fiskaly_env,
   );
@@ -36,7 +37,7 @@ export function getFiskalyClient(register: FiskalyRegisterEnv | null | undefined
   if (hit) return hit;
   const client: FiskalyClient =
     cfg.kind === 'live'
-      ? new LiveFiskalyClient(cfg.baseUrl, cfg.apiKey, cfg.apiSecret)
+      ? new LiveFiskalyClient(cfg.baseUrl, cfg.apiKey, cfg.apiSecret, cfg.locationId)
       : new MockFiskalyClient();
   cache.set(key, client);
   return client;

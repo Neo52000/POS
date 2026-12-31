@@ -41,11 +41,16 @@ resterait définitivement).
 ## J-5 — Fiskaly TEST
 
 - [ ] **(P)** Clés **TEST** Fiskaly SIGN FR : `FISKALY_MODE=live`, `FISKALY_BASE_URL` (TEST),
-      `FISKALY_API_KEY`, `FISKALY_API_SECRET` ; `pos_registers.fiskaly_env = 'test'` pour `TEST-01`.
+      `FISKALY_API_KEY`, `FISKALY_API_SECRET`, `FISKALY_LOCATION_ID` ;
+      `pos_registers.fiskaly_env = 'test'` pour `TEST-01`. Avant : dans Fiskaly, organisation UNIT,
+      Taxpayer et Location `BRANCH` mis en service (`docs/SPEC.md` §14.1).
 - [ ] Mise en service du système : première vente sur `TEST-01` → `fiskaly_system_id` renseigné.
-- [ ] Chemins et format des enregistrements confirmés avec la documentation SIGN FR : création et
-      lecture par identifiant (`supabase/functions/_shared/fiskaly/client.ts`). **Bloquant avant
+- [x] Chemins et format des enregistrements conformes à la spécification SIGN FR `2026-06-01` :
+      validés le 31/12/2026, sans appel réel.
+- [ ] Appels réels sur TEST : vente, remboursement, taux à 0 %, carte. Tous signés. **Bloquant avant
       `live`.**
+- [ ] Trois points validés par écrit par Fiskaly : ticket envoyé en retard sans mode `REPLAY`, 0 % en
+      `NOT_SUBJECT`, carte en `OTHER` (`docs/SPEC.md` §14.1). **Bloquant avant `live`.**
 - [ ] Réponse perdue : sur `TEST-01`, envoyer deux fois le même ticket → un seul enregistrement
       chez Fiskaly, même signature.
 - [ ] `pnpm smoke:fiskaly 5 TEST-01` : ventes + remboursement signés, chaîne OK, clôture de session.
@@ -94,7 +99,7 @@ resterait définitivement).
 - [ ] **(P)** Clés Fiskaly **LIVE** dans les secrets Edge : `FISKALY_MODE=live`,
       `FISKALY_BASE_URL=https://live.api.fiskaly.com` (obligatoire, aucune valeur par défaut depuis
       0.4.0 ; une URL de test est refusée pour une caisse live), `FISKALY_API_KEY`,
-      `FISKALY_API_SECRET`. Sans eux, les ventes de la caisse live restent `pending_signature`
+      `FISKALY_API_SECRET`, `FISKALY_LOCATION_ID` (Location LIVE). Sans eux, les ventes de la caisse live restent `pending_signature`
       (`FISKALY_NOT_CONFIGURED`), jamais signées par le mock.
 - [ ] Caisse de production vierge : `select count(*) from pos_transactions t join pos_registers r on r.id = t.register_id where r.code = 'CHAUMONT-01';` → **0**.
       Sinon, ne rien supprimer : créer une nouvelle caisse (`CHAUMONT-02`) et l'utiliser.
