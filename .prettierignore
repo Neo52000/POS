@@ -6,3 +6,6 @@ supabase/functions
 
 # Règles et fixtures Semgrep : annotations ruleid/ok à garder ligne pour ligne (docs/AUDIT-PATH-TRAVERSAL-2026-12-19.md).
 .semgrep
+
+# Skills tierces copiées sans modification (skills-lock.json)
+.claude/skills/
