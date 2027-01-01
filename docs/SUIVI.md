@@ -1,6 +1,6 @@
 # Suivi du chantier
 
-État au 31/12/2026. À mettre à jour avant chaque pause ou changement de session. Au retour, vérifier
+État au 01/01/2027. À mettre à jour avant chaque pause ou changement de session. Au retour, vérifier
 l'état réel du dépôt, puis reprendre à la première étape non cochée.
 
 ## Objectif
@@ -14,30 +14,31 @@ sur la spécification officielle, points restants du suivi traités.
 
 ## Où on en est
 
-| Élément                                            | État                                                                                |
-| -------------------------------------------------- | ----------------------------------------------------------------------------------- |
-| Branche par défaut                                 | `claude/pos-nf525-papeterie-lkcvsl`, commit `1b3a904` (il n'y a pas de `main`)      |
-| Branche de travail                                 | `claude/keen-turing-b15cw3`                                                         |
-| PR #49 (fiabilité)                                 | fusionnée, `162fe81`                                                                |
-| PR #50 (déploiement TPE)                           | fusionnée, `00b764d`                                                                |
-| PR #51 (suivi)                                     | fusionnée, `404531a`                                                                |
-| PR #52 (points connus)                             | fusionnée, `734e0bd`                                                                |
-| PR #53 (panne Fiskaly)                             | fusionnée, `59adbb0`                                                                |
-| PR #54 (suivi)                                     | fusionnée, `fdccc65`                                                                |
-| PR #55 (0.8.0, écarts carte et chèques)            | fusionnée, `b59e9b3`                                                                |
-| PR #56 (suivi)                                     | fusionnée, `be09a2b`                                                                |
-| PR #57 (0.9.0, montant encaissé)                   | fusionnée, `6c4791d`                                                                |
-| PR #58 (test Échap, suivi)                         | fusionnée, `ddc4ed6`                                                                |
-| PR #59 (suivi)                                     | fusionnée, `90fe507`                                                                |
-| PR #60 (0.10.0, opérations manquantes, signatures) | fusionnée, `03c83a8`                                                                |
-| PR #61 (suivi)                                     | fusionnée, `4c735a6`                                                                |
-| PR #62 (0.11.0, paiement multiple)                 | fusionnée, `74f70c0`                                                                |
-| PR #63 (suivi)                                     | fusionnée, `1b3a904`                                                                |
-| PR #64 (Fiskaly, pont, tests SQL)                  | ouverte en brouillon                                                                |
-| Caisse (Netlify)                                   | `1b3a904` publié en production le 30/12/2026 à 12:36 UTC (0.11.0)                   |
-| Edge Functions (Pos)                               | déployées sur `74f70c0` le 29/12/2026 à 16:26 UTC, **à redéployer après la PR #64** |
-| Base Pos                                           | à jour, `20261231100000` comprise (0.11.0)                                          |
-| Pont TPE                                           | paquet 0.2.2 prêt, **installation sur le PC comptoir non confirmée**                |
+| Élément                                            | État                                                                           |
+| -------------------------------------------------- | ------------------------------------------------------------------------------ |
+| Branche par défaut                                 | `claude/pos-nf525-papeterie-lkcvsl`, commit `08008cf` (il n'y a pas de `main`) |
+| Branche de travail                                 | `claude/keen-turing-b15cw3`                                                    |
+| PR #49 (fiabilité)                                 | fusionnée, `162fe81`                                                           |
+| PR #50 (déploiement TPE)                           | fusionnée, `00b764d`                                                           |
+| PR #51 (suivi)                                     | fusionnée, `404531a`                                                           |
+| PR #52 (points connus)                             | fusionnée, `734e0bd`                                                           |
+| PR #53 (panne Fiskaly)                             | fusionnée, `59adbb0`                                                           |
+| PR #54 (suivi)                                     | fusionnée, `fdccc65`                                                           |
+| PR #55 (0.8.0, écarts carte et chèques)            | fusionnée, `b59e9b3`                                                           |
+| PR #56 (suivi)                                     | fusionnée, `be09a2b`                                                           |
+| PR #57 (0.9.0, montant encaissé)                   | fusionnée, `6c4791d`                                                           |
+| PR #58 (test Échap, suivi)                         | fusionnée, `ddc4ed6`                                                           |
+| PR #59 (suivi)                                     | fusionnée, `90fe507`                                                           |
+| PR #60 (0.10.0, opérations manquantes, signatures) | fusionnée, `03c83a8`                                                           |
+| PR #61 (suivi)                                     | fusionnée, `4c735a6`                                                           |
+| PR #62 (0.11.0, paiement multiple)                 | fusionnée, `74f70c0`                                                           |
+| PR #63 (suivi)                                     | fusionnée, `1b3a904`                                                           |
+| PR #64 (Fiskaly, pont, tests SQL)                  | fusionnée, `e479c13`                                                           |
+| PR #65 (skills Claude Code)                        | fusionnée, `08008cf`, sans effet sur la caisse                                 |
+| Caisse (Netlify)                                   | `e479c13` publié en production le 31/12/2026 à 08:50 UTC (0.11.0)              |
+| Edge Functions (Pos)                               | déployées sur `e479c13` le 31/12/2026 à 08:56 UTC                              |
+| Base Pos                                           | à jour, `20261231100000` comprise (0.11.0)                                     |
+| Pont TPE                                           | paquet 0.2.2 prêt, **installation sur le PC comptoir non confirmée**           |
 
 ## Fait
 
@@ -122,6 +123,12 @@ sur la spécification officielle, points restants du suivi traités.
 - Pont en HTTPS : essai complet, test automatisé du paiement et des événements `wss`. Caddy n'est pas
   nécessaire.
 
+**PR #65 (skills Claude Code)**
+
+- Ajout de `CLAUDE.md` et des skills `grill-me` et `grilling`. Ni la caisse, ni la base, ni les fonctions
+  ne changent. Publication Netlify sautée volontairement (`[skip netlify]`) : la production reste sur
+  `e479c13`.
+
 ## Décisions
 
 - Clôtures Fiskaly non rattachées : Fiskaly ne documente pas la période couverte. Un rattachement
@@ -195,6 +202,8 @@ sur la spécification officielle, points restants du suivi traités.
 | Tests unitaires : core 205, app 230, pont 68, scripts 80                         | PR #64    | réussis                                 |
 | README Linux exécuté tel quel, conteneur, `systemctl` simulé                     | PR #64    | réussi                                  |
 | Pont en HTTPS et `wss`, certificat d'une autorité de test, TPE simulé            | PR #64    | réussi                                  |
+| CI (`ci`, `e2e`, Semgrep)                                                        | `e479c13` | réussi                                  |
+| CI (`ci`, `e2e`, Semgrep)                                                        | `08008cf` | réussi                                  |
 
 Échec intermittent de `sale.spec.ts:171` (touche Échap sur la feuille de paiement) : vu une fois
 pendant la PR #49, puis deux fois de suite sur `6c4791d`, alors que le même code passait sur la PR #57.
@@ -222,7 +231,8 @@ immuables. Utiliser `TEST-01`.
        déployées, [x] Netlify vérifié, le 29/12/2026.
        Version 0.11.0 : [x] PR #62 fusionnée, [x] « Supabase Preview » terminé, [x] base et fonctions
        déployées, [x] Netlify vérifié, le 29/12/2026.
-       PR #64 : [ ] fusionner, [ ] lancer `deploy-supabase.yml` (Edge Functions, aucune migration).
+       PR #64 : [x] fusionnée, [x] « Supabase Preview » terminé, [x] fonctions déployées (aucune
+       migration), [x] Netlify vérifié, le 31/12/2026.
        Reste en boutique, dans cet ordre :
        [ ] cliquer « Mettre à jour » sur chaque caisse, version attendue : 0.11.0,
        [ ] Réglages, « Signatures Fiskaly » : relever le nombre de tickets en échec et le message

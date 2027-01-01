@@ -37,7 +37,7 @@ test('jour clôturé de la veille : sélection, tickets, badge Z, retour à aujo
 
   // Données du mock décalées d'un jour : la vente et le Z deviennent ceux de la veille.
   const yesterday = isoParis(new Date(Date.now() - DAY_MS));
-  await page.evaluate(
+  const shiftedAt = await page.evaluate(
     ({ day, yesterday }) => {
       const key = 'pos.mock.state.v1';
       const st = JSON.parse(localStorage.getItem(key) ?? '{}') as {
@@ -54,9 +54,12 @@ test('jour clôturé de la veille : sélection, tickets, badge Z, retour à aujo
         c.period_end = shift(c.period_end);
       }
       localStorage.setItem(key, JSON.stringify(st));
+      return st.transactions[0]?.transaction.business_at ?? '';
     },
     { day: DAY_MS, yesterday },
   );
+  // Le code porte l'année UTC de la vente : le 1er janvier, la veille change d'année.
+  const shiftedCode = code.replace(/^T-\d{4}/, `T-${new Date(shiftedAt).getUTCFullYear()}`);
   await page.reload();
 
   await navLink(page, 'Historique').click();
@@ -69,12 +72,12 @@ test('jour clôturé de la veille : sélection, tickets, badge Z, retour à aujo
   await page.getByTestId('history-day-prev').click();
   await expect(page.getByTestId('history-day-select')).toHaveValue(`nf525:${yesterday}`);
   await expect(page.getByTestId('history-day-closed')).toContainText('Clôturé · Z n°1');
-  await expect(page.getByTestId('history-row').filter({ hasText: code })).toBeVisible();
+  await expect(page.getByTestId('history-row').filter({ hasText: shiftedCode })).toBeVisible();
   await expect(page.getByTestId('kpi-tickets')).toHaveText('1');
   await expect(page.getByTestId('kpi-weather')).toHaveCount(0);
 
   // Détail et duplicata restent disponibles.
-  await page.getByTestId('history-row').filter({ hasText: code }).click();
+  await page.getByTestId('history-row').filter({ hasText: shiftedCode }).click();
   await expect(page.getByTestId('ticket-detail')).toContainText('DUPLICATA');
 
   // › : retour à aujourd'hui.
