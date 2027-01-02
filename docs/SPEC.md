@@ -454,6 +454,14 @@ already_exists], skipped: [{register_id, reason}]}`.
 Z3 de la caisse (60 derniers), aperçu et **réimpression en duplicata** (JET `reprint`,
 `document: 'closing'`). Le Z1 est imprimé automatiquement une fois à la clôture.
 
+Onglet Z1, bouton **Tous les Z en PDF** : un PDF par jour (date de Paris du début de période) pour
+toutes les clôtures journalières de la caisse, au-delà des 60 affichées. Deux Z1 le même jour : un
+seul fichier, chaque Z1 sur sa page. Chrome et Edge demandent un dossier et y écrivent
+`Z1_<caisse>/Z1_<caisse>_<AAAA-MM-JJ>.pdf` ; relancer remplace les fichiers. Les autres navigateurs
+téléchargent un ZIP du même dossier. Les rapports sont reconstruits depuis les clôtures enregistrées,
+en lecture seule, avec la mention `DUPLICATA` et un événement JET `reprint` par Z1 (`format: 'pdf'`).
+Une lecture en erreur arrête l'export avant le premier fichier.
+
 Document imprimable commun `ReportPayload` (`@pos/core` `report.ts`, `buildReport`) : sections
 `libellé … valeur` déjà formatées (identification, activité, chiffre d'affaires, TVA par taux,
 règlements, tiroir espèces, grand total perpétuel, empreinte). Pont : `POST /print/report`

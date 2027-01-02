@@ -83,6 +83,9 @@ importers:
       dexie:
         specifier: ^4.0.11
         version: 4.4.6
+      fflate:
+        specifier: ^0.8.3
+        version: 0.8.3
       idb-keyval:
         specifier: ^6.2.2
         version: 6.3.0
