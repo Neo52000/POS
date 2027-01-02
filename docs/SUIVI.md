@@ -10,13 +10,14 @@ pont 0.2.2 sur le PC comptoir et le valider sur le vrai TPE. Depuis le 28/12/202
 les opérations carte et chèques en écart à la clôture (0.8.0), montant encaissé compris (0.9.0).
 Depuis le 29/12/2026 : ajouter une opération manquante et ne plus perdre de signature Fiskaly
 (0.10.0), puis régler une vente en plusieurs paiements (0.11.0). Le 31/12/2026 : client Fiskaly aligné
-sur la spécification officielle, points restants du suivi traités.
+sur la spécification officielle, points restants du suivi traités. Le 02/01/2027 : export de tous les
+Z1 en PDF.
 
 ## Où on en est
 
 | Élément                                            | État                                                                           |
 | -------------------------------------------------- | ------------------------------------------------------------------------------ |
-| Branche par défaut                                 | `claude/pos-nf525-papeterie-lkcvsl`, commit `08008cf` (il n'y a pas de `main`) |
+| Branche par défaut                                 | `claude/pos-nf525-papeterie-lkcvsl`, commit `cbb22d3` (il n'y a pas de `main`) |
 | Branche de travail                                 | `claude/keen-turing-b15cw3`                                                    |
 | PR #49 (fiabilité)                                 | fusionnée, `162fe81`                                                           |
 | PR #50 (déploiement TPE)                           | fusionnée, `00b764d`                                                           |
@@ -35,7 +36,9 @@ sur la spécification officielle, points restants du suivi traités.
 | PR #63 (suivi)                                     | fusionnée, `1b3a904`                                                           |
 | PR #64 (Fiskaly, pont, tests SQL)                  | fusionnée, `e479c13`                                                           |
 | PR #65 (skills Claude Code)                        | fusionnée, `08008cf`, sans effet sur la caisse                                 |
-| Caisse (Netlify)                                   | `e479c13` publié en production le 31/12/2026 à 08:50 UTC (0.11.0)              |
+| PR #66 (suivi, test de l'historique)               | fusionnée, `279cf9b`                                                           |
+| PR #67 (export PDF des Z1)                         | fusionnée, `cbb22d3`                                                           |
+| Caisse (Netlify)                                   | `cbb22d3` publié en production le 02/01/2027 à 08:28 UTC (0.11.0)              |
 | Edge Functions (Pos)                               | déployées sur `e479c13` le 31/12/2026 à 08:56 UTC                              |
 | Base Pos                                           | à jour, `20261231100000` comprise (0.11.0)                                     |
 | Pont TPE                                           | paquet 0.2.2 prêt, **installation sur le PC comptoir non confirmée**           |
@@ -126,10 +129,14 @@ sur la spécification officielle, points restants du suivi traités.
 **PR #65 (skills Claude Code)**
 
 - Ajout de `CLAUDE.md` et des skills `grill-me` et `grilling`. Ni la caisse, ni la base, ni les fonctions
-  ne changent. Publication Netlify sautée volontairement (`[skip netlify]`) : la production reste sur
-  `e479c13`.
+  ne changent. Publication Netlify sautée volontairement (`[skip netlify]`).
 
-**Export PDF des Z1 (en cours de relecture)**
+**PR #66 (suivi)**
+
+- `history-days.spec.ts` : le code attendu suit la date reculée d'un jour. Le test échouait chaque
+  1er janvier.
+
+**PR #67 (export PDF des Z1)**
 
 - Rapports, onglet Z1 : bouton « Tous les Z en PDF », un fichier par jour dans un dossier. ZIP du même
   dossier sur Firefox et Safari. Chaque Z1 sort en duplicata tracé au JET. Règles : `docs/SPEC.md`,
@@ -211,6 +218,10 @@ sur la spécification officielle, points restants du suivi traités.
 | Pont en HTTPS et `wss`, certificat d'une autorité de test, TPE simulé            | PR #64    | réussi                                  |
 | CI (`ci`, `e2e`, Semgrep)                                                        | `e479c13` | réussi                                  |
 | CI (`ci`, `e2e`, Semgrep)                                                        | `08008cf` | réussi                                  |
+| CI (`ci`, `e2e`, Semgrep)                                                        | `279cf9b` | réussi                                  |
+| Tests unitaires : app 248, scripts 80                                            | PR #67    | réussis                                 |
+| e2e en local                                                                     | PR #67    | 37 réussis, 3 ignorés (captures)        |
+| CI (`ci`, `e2e`, Semgrep)                                                        | `cbb22d3` | réussi                                  |
 
 Échec intermittent de `sale.spec.ts:171` (touche Échap sur la feuille de paiement) : vu une fois
 pendant la PR #49, puis deux fois de suite sur `6c4791d`, alors que le même code passait sur la PR #57.
@@ -222,7 +233,8 @@ code, et `e2e` passe sur `ddc4ed6`. Lien entre cette cause et l'échec en CI non
 
 **Jamais testé** : vrai Windows avec PowerShell 5.1, vrai TPE, pont Linux sur un vrai `systemd`, pont
 en HTTPS depuis un iPad, appel en production des Edge Functions modifiées, correction ou ajout sur une
-vraie clôture, signature par le vrai service Fiskaly, vente réglée par deux cartes sur le vrai TPE.
+vraie clôture, signature par le vrai service Fiskaly, vente réglée par deux cartes sur le vrai TPE,
+choix du dossier d'export des Z1 sous Windows (simulé en test unitaire).
 
 ## Prochaines actions
 
@@ -240,6 +252,7 @@ immuables. Utiliser `TEST-01`.
        déployées, [x] Netlify vérifié, le 29/12/2026.
        PR #64 : [x] fusionnée, [x] « Supabase Preview » terminé, [x] fonctions déployées (aucune
        migration), [x] Netlify vérifié, le 31/12/2026.
+       PR #67 : [x] fusionnée, [x] Netlify vérifié, le 02/01/2027. Ni migration ni fonction à déployer.
        Reste en boutique, dans cet ordre :
        [ ] cliquer « Mettre à jour » sur chaque caisse, version attendue : 0.11.0,
        [ ] Réglages, « Signatures Fiskaly » : relever le nombre de tickets en échec et le message
@@ -261,6 +274,9 @@ immuables. Utiliser `TEST-01`.
        `pos-send-receipt` et `pos-inventory-valuation` en production.
 7. [ ] Contrôler `pos-admin-invoice` à la prochaine facture réelle.
 8. [ ] Fiskaly TEST : clés et `FISKALY_LOCATION_ID`, puis `docs/BASCULE.md`, J-5.
+9. [ ] PC comptoir, Chrome ou Edge : Rapports, Z1, « Tous les Z en PDF ». Attendu : un dossier
+       `Z1_<caisse>` avec un PDF par jour clôturé, totaux identiques au Z affiché. Chaque Z exporté est
+       tracé au JET.
 
 En cas d'échec du pont : relancer le script avec `-Rollback`.
 
