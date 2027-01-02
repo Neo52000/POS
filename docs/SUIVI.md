@@ -1,6 +1,6 @@
 # Suivi du chantier
 
-État au 01/01/2027. À mettre à jour avant chaque pause ou changement de session. Au retour, vérifier
+État au 02/01/2027. À mettre à jour avant chaque pause ou changement de session. Au retour, vérifier
 l'état réel du dépôt, puis reprendre à la première étape non cochée.
 
 ## Objectif
@@ -128,6 +128,13 @@ sur la spécification officielle, points restants du suivi traités.
 - Ajout de `CLAUDE.md` et des skills `grill-me` et `grilling`. Ni la caisse, ni la base, ni les fonctions
   ne changent. Publication Netlify sautée volontairement (`[skip netlify]`) : la production reste sur
   `e479c13`.
+
+**Export PDF des Z1 (en cours de relecture)**
+
+- Rapports, onglet Z1 : bouton « Tous les Z en PDF », un fichier par jour dans un dossier. ZIP du même
+  dossier sur Firefox et Safari. Chaque Z1 sort en duplicata tracé au JET. Règles : `docs/SPEC.md`,
+  écran Rapports.
+- Ni migration ni Edge Function : pas de `deploy-supabase.yml` à lancer.
 
 ## Décisions
 

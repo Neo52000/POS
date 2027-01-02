@@ -1,6 +1,8 @@
+import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
+import { unzipSync } from 'fflate';
 import { ensureSessionOpen, fillSettlementCheck, login, navLink, resetStorage } from './helpers';
 
 /**
@@ -127,6 +129,39 @@ test('lecture X sans remise à zéro, Z1 à la clôture, Z2 du mois précédent'
   await page.getByTestId('close-monthly').click();
   await expect(page.getByText(/déjà établi/).first()).toBeVisible();
   await expect(page.getByTestId('closing-item')).toHaveCount(1);
+});
+
+test('export de tous les Z1 : un PDF par jour dans un dossier', async ({ page }) => {
+  // Navigateur sans sélecteur de dossier : le même dossier arrive dans un ZIP.
+  await page.addInitScript(() => {
+    Object.defineProperty(window, 'showDirectoryPicker', { value: undefined });
+  });
+  await login(page);
+  await ensureSessionOpen(page);
+  await sellCash(page, 'cahier');
+  await navLink(page, 'Caisse').click();
+  await fillSettlementCheck(page);
+  await page.getByTestId('close-session-button').click();
+  await expect(page.getByTestId('closing-result')).toBeVisible();
+  await seedPreviousMonthDaily(page);
+  await page.goto('/reports?tab=z1');
+  await expect(page.getByTestId('closing-item')).toHaveCount(2);
+  await shot(page, 'rapports-4-z1-export');
+
+  const download = page.waitForEvent('download');
+  await page.getByTestId('z1-export-pdf').click();
+  const file = await download;
+  expect(file.suggestedFilename()).toMatch(/^Z1_[\w-]+\.zip$/);
+  const entries = unzipSync(new Uint8Array(await readFile(await file.path())));
+  const names = Object.keys(entries);
+  expect(names).toHaveLength(2);
+  for (const name of names) {
+    expect(name).toMatch(/^Z1_[\w-]+\/Z1_[\w-]+_\d{4}-\d{2}-\d{2}\.pdf$/);
+    const pdf = new TextDecoder().decode(entries[name]);
+    expect(pdf.startsWith('%PDF-1.4')).toBe(true);
+    expect(pdf).toContain('DUPLICATA');
+  }
+  await expect(page.getByText('2 PDF enregistrés').first()).toBeVisible();
 });
 
 test('mode formation : vente fictive, TPE simulé, rien enregistré, X de formation', async ({

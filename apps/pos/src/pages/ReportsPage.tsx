@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   CalendarCheck2,
   FileText,
+  FolderDown,
   GraduationCap,
   Loader2,
   LockKeyhole,
@@ -29,6 +30,7 @@ import { formatDateTime, formatEurCents } from '@/lib/format';
 import { closingReport, trainingXReport, xReport } from '@/lib/reports';
 import { rpc, supabase } from '@/lib/supabase';
 import { cn } from '@/lib/utils';
+import { exportZ1Days, loadZ1Days, pickZ1Target, z1FolderName } from '@/lib/z1Export';
 import { useSessionStore } from '@/stores/sessionStore';
 import { useTrainingStore } from '@/stores/trainingStore';
 import { useUiStore } from '@/stores/uiStore';
@@ -284,6 +286,39 @@ function ClosingsPanel({ type }: { type: PeriodType }) {
     });
   };
 
+  // Tous les Z1 de la caisse, un PDF par jour. Le choix du dossier passe en premier (geste requis).
+  const [exported, setExported] = useState<{ done: number; total: number } | null>(null);
+  const exportAll = useMutation({
+    mutationFn: async () => {
+      if (!register) return null;
+      const target = await pickZ1Target(register.code);
+      if (!target) return null;
+      const days = await loadZ1Days(register);
+      const count = await exportZ1Days(days, register.code, target, (done, total) =>
+        setExported({ done, total }),
+      );
+      return { count, kind: target.kind, folder: z1FolderName(register.code) };
+    },
+    onSuccess: (r) => {
+      if (!r) return;
+      toast({
+        title: `${r.count} PDF enregistré${r.count > 1 ? 's' : ''}`,
+        description:
+          r.kind === 'folder'
+            ? `Dossier ${r.folder}, un fichier par jour.`
+            : `${r.folder}.zip dans les téléchargements, un fichier par jour.`,
+        variant: 'success',
+      });
+    },
+    onError: (e) =>
+      toast({
+        title: 'Export des Z1 interrompu',
+        description: describeApiError(e),
+        variant: 'danger',
+      }),
+    onSettled: () => setExported(null),
+  });
+
   const periodLabel = type === 'daily' ? null : previousPeriodLabel(type);
 
   return (
@@ -306,11 +341,28 @@ function ClosingsPanel({ type }: { type: PeriodType }) {
             </p>
           </div>
           {type === 'daily' ? (
-            <Button asChild size="touch" variant="secondary">
-              <Link to="/closing">
-                <LockKeyhole className="h-5 w-5" /> Clôturer la journée
-              </Link>
-            </Button>
+            <div className="flex flex-wrap gap-2">
+              <Button
+                size="touch"
+                variant="secondary"
+                disabled={offline || exportAll.isPending || !register || list.length === 0}
+                onClick={() => exportAll.mutate()}
+                data-testid="z1-export-pdf"
+                title="Tous les Z1 de la caisse, un PDF par jour (duplicatas)"
+              >
+                {exportAll.isPending ? (
+                  <Loader2 className="h-5 w-5 animate-spin" />
+                ) : (
+                  <FolderDown className="h-5 w-5" />
+                )}{' '}
+                {exported ? `Export ${exported.done}/${exported.total}` : 'Tous les Z en PDF'}
+              </Button>
+              <Button asChild size="touch" variant="secondary">
+                <Link to="/closing">
+                  <LockKeyhole className="h-5 w-5" /> Clôturer la journée
+                </Link>
+              </Button>
+            </div>
           ) : (
             <Button
               size="touch"
