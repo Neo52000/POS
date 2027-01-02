@@ -219,13 +219,15 @@ test('mode formation : vente fictive, TPE simulé, rien enregistré, X de format
 
   await page.getByTestId('training-exit').click();
   await expect(page.getByTestId('training-banner')).toBeHidden();
-  const events = await page.evaluate(() => {
-    const st = JSON.parse(localStorage.getItem('pos.mock.state.v1') ?? '{}') as {
-      events?: Array<{ type: string }>;
-    };
-    return (st.events ?? []).map((e) => e.type);
-  });
-  expect(events).toContain('training_mode_end');
+  // La fin de formation est journalisée en arrière-plan, après la disparition du bandeau.
+  const journaledEvents = () =>
+    page.evaluate(() => {
+      const st = JSON.parse(localStorage.getItem('pos.mock.state.v1') ?? '{}') as {
+        events?: Array<{ type: string }>;
+      };
+      return (st.events ?? []).map((e) => e.type);
+    });
+  await expect.poll(journaledEvents).toContain('training_mode_end');
 });
 
 test('thème clair et mode tactile avec clavier virtuel', async ({ page }) => {
