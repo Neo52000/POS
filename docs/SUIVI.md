@@ -17,7 +17,7 @@ Z1 en PDF.
 
 | Élément                                            | État                                                                           |
 | -------------------------------------------------- | ------------------------------------------------------------------------------ |
-| Branche par défaut                                 | `claude/pos-nf525-papeterie-lkcvsl`, commit `cbb22d3` (il n'y a pas de `main`) |
+| Branche par défaut                                 | `claude/pos-nf525-papeterie-lkcvsl`, commit `6f421a8` (il n'y a pas de `main`) |
 | Branche de travail                                 | `claude/keen-turing-b15cw3`                                                    |
 | PR #49 (fiabilité)                                 | fusionnée, `162fe81`                                                           |
 | PR #50 (déploiement TPE)                           | fusionnée, `00b764d`                                                           |
@@ -38,7 +38,9 @@ Z1 en PDF.
 | PR #65 (skills Claude Code)                        | fusionnée, `08008cf`, sans effet sur la caisse                                 |
 | PR #66 (suivi, test de l'historique)               | fusionnée, `279cf9b`                                                           |
 | PR #67 (export PDF des Z1)                         | fusionnée, `cbb22d3`                                                           |
-| Caisse (Netlify)                                   | `cbb22d3` publié en production le 02/01/2027 à 08:28 UTC (0.11.0)              |
+| PR #68 (suivi)                                     | fusionnée, `d851a57`                                                           |
+| PR #69 (test du mode formation)                    | fusionnée, `6f421a8`                                                           |
+| Caisse (Netlify)                                   | `6f421a8` publié en production le 02/01/2027 à 09:13 UTC (0.11.0)              |
 | Edge Functions (Pos)                               | déployées sur `e479c13` le 31/12/2026 à 08:56 UTC                              |
 | Base Pos                                           | à jour, `20261231100000` comprise (0.11.0)                                     |
 | Pont TPE                                           | paquet 0.2.2 prêt, **installation sur le PC comptoir non confirmée**           |
@@ -143,6 +145,12 @@ Z1 en PDF.
   écran Rapports.
 - Ni migration ni Edge Function : pas de `deploy-supabase.yml` à lancer.
 
+**PR #68 (suivi) et PR #69 (test du mode formation)**
+
+- PR #68 : `docs/SUIVI.md` seul.
+- PR #69 : le test e2e du mode formation attend l'événement `training_mode_end`. Ni la caisse, ni la
+  base, ni les fonctions ne changent : rien à mettre à jour sur les postes.
+
 ## Décisions
 
 - Clôtures Fiskaly non rattachées : Fiskaly ne documente pas la période couverte. Un rattachement
@@ -222,6 +230,9 @@ Z1 en PDF.
 | Tests unitaires : app 248, scripts 80                                            | PR #67    | réussis                                 |
 | e2e en local                                                                     | PR #67    | 37 réussis, 3 ignorés (captures)        |
 | CI (`ci`, `e2e`, Semgrep)                                                        | `cbb22d3` | réussi                                  |
+| CI (`ci`, `e2e`, Semgrep)                                                        | `d851a57` | `e2e` en échec, corrigé par la PR #69   |
+| e2e en local                                                                     | PR #69    | 37 réussis, 3 ignorés (captures)        |
+| CI (`ci`, `e2e`, Semgrep)                                                        | `6f421a8` | réussi                                  |
 
 Échec intermittent de `sale.spec.ts:171` (touche Échap sur la feuille de paiement) : vu une fois
 pendant la PR #49, puis deux fois de suite sur `6c4791d`, alors que le même code passait sur la PR #57.
@@ -230,6 +241,12 @@ envoyé dans les deux premières images est perdu (reproduit en local, 9 fois su
 ferme la feuille. À partir de 20 ms, tout passe. Le test appuie donc de nouveau si la feuille reste
 ouverte (PR #58). La caisse n'est pas modifiée. La relance sur `6c4791d` a réussi sans changement de
 code, et `e2e` passe sur `ddc4ed6`. Lien entre cette cause et l'échec en CI non prouvé.
+
+Échec de `reports-training.spec.ts` (mode formation) : deux essais sur deux sur `d851a57`, qui ne change
+que ce suivi. Cause : la sortie de formation masque le bandeau, puis journalise `training_mode_end` en
+arrière-plan, et le test lisait le journal une seule fois, trop tôt. Même échec reproduit en local en
+retardant l'envoi de 400 ms. Le test attend maintenant l'événement, 10 s au plus, et échoue toujours
+s'il n'arrive jamais (vérifié). `e2e` passe sur `6f421a8` (PR #69).
 
 **Jamais testé** : vrai Windows avec PowerShell 5.1, vrai TPE, pont Linux sur un vrai `systemd`, pont
 en HTTPS depuis un iPad, appel en production des Edge Functions modifiées, correction ou ajout sur une
@@ -253,6 +270,7 @@ immuables. Utiliser `TEST-01`.
        PR #64 : [x] fusionnée, [x] « Supabase Preview » terminé, [x] fonctions déployées (aucune
        migration), [x] Netlify vérifié, le 31/12/2026.
        PR #67 : [x] fusionnée, [x] Netlify vérifié, le 02/01/2027. Ni migration ni fonction à déployer.
+       PR #69 : [x] fusionnée, [x] Netlify vérifié, le 02/01/2027. Ni migration ni fonction à déployer.
        Reste en boutique, dans cet ordre :
        [ ] cliquer « Mettre à jour » sur chaque caisse, version attendue : 0.11.0,
        [ ] Réglages, « Signatures Fiskaly » : relever le nombre de tickets en échec et le message
